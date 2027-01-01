@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.0.0] — 2027-01-01 (Analytic Sculpted Faces, Face Lab, IBL Reflections, Flora & City Themes)
+### Added
+- `Prefabs/SculptedFaceFactory.ts`: mobile-optimized (`42×34`) analytic parametric 3D human & zombie face generator adapted from `engine/char.js` math (nose bridge/tip, nostril wings, eye sockets, cheekbones, chin, vertex-colored blush/sockets, dual-layer ears, 3D sclera eyeballs + 70-fiber radial iris canvas textures + corneal specular glints + blinking eyelids/lashes, arched brows, curved matte lips/teeth/zombie fangs, curved blood/infection veins, full smooth hair dome + side locks + ponytail, and 8 live expressions: `neutral`, `angry`, `scared`, `shocked`, `smile`, `evil`, `hurt`, `dead`).
+- Interactive **Face Lab** (`FACES` button on lobby, `#face-lab-overlay`): inspect all 4 operators (`AURA`, `BLITZ`, `IRON`, `SHADE`) + `ZOMBIE` up close with live emotion switching, lowered/hidden weapon portrait mode, tapered tactical collar, and dedicated portrait key light.
+- `Prefabs/EnvironmentProps.ts`: map-specific procedural flora with wind sway — **Mumbai Rail District** (8-frond curved drooping coastal palms with coconuts, leafy street trees, flowering bushes, benches), **Agra Monument Grounds** (royal cypress trees, flowering bushes, benches), and **Frost Valley Outpost** (snow-capped conifer pines).
+- Built-in Three.js `RoomEnvironment` + `PMREMGenerator` IBL reflections in `Scripts/Rendering/SceneRenderer.ts` (MIT, zero external download) for realistic PBR metallic/gun/skin highlights.
+- **3 distinct map-specific synthesized theme soundtracks** (Mumbai syncopated percussion, Agra golden-hour minor motif, Frost glacial ambient pulse) + **bullet impact foley** (`flesh`, `head`, `gloo`, `world`) in `Scripts/Audio/AudioCuePlayer.ts`.
+- Offline Android APK **`VanguardRange-v3.0.0.apk`** (`versionCode 4`, `233,493` bytes; `assets/www/index.html` = `712,382` bytes).
+
+### Fixed (3-Pass Visual QA Loop)
+- Guarded `pow(max(0.0001, ...), ...)` in Fresnel rim shaders and switched eyelids/inner ears to plain `MeshStandardMaterial` to eliminate GLSL ES NaN black patches on SwiftShader.
+- Replaced blocky square pore dots with soft radial mottled skin variation (`makeSkinPoreTexture`).
+- Replaced intersecting forehead hair cap (`thetaLength 0.58`) with clean high hairline dome (`0.45`) + back cranium wrap + swept bangs/side locks.
+- Adjusted lip depth (`surf - 0.006`) and symmetric smile curves so full lips and teeth render cleanly.
+- Moved Face Lab showcase rig to clear south courtyard lane `(0, 0, 25.5)` (avoids `center_barrier_s` occlusion), reset camera FOV to `68` on exit, and flipped tactical collar to taper inward.
+
 ## [2.0.0] — 2027-01-01 (Ultimate Battle Royale & Sculpted Character Upgrade)
 ### Added
 - `SKILL_UTILIZATION_REPORT.md` & `FEASIBILITY_ARCHITECTURE_REPORT.md` auditing all 33 files of `Tech-Unlocked-3D-Horror-Reels-5x3vfk.zip`.

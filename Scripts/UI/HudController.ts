@@ -1,4 +1,5 @@
 import charactersData from '../../Data/characters.json';
+import type { FaceExpressionId } from '../../Prefabs/SculptedFaceFactory';
 import type {
   AtmosphereId,
   CharacterId,
@@ -25,6 +26,7 @@ export interface HudCallbacks {
   onReturnMenu: () => void;
   onSettingsChange: (partial: Partial<UserSettings>) => void;
   onDismissOnboarding: () => void;
+  onFaceShowcaseChange: (active: boolean, charId: CharacterId | 'zombie', expr: FaceExpressionId) => void;
 }
 
 function getEl<T extends HTMLElement>(id: string): T {
@@ -47,6 +49,9 @@ export class HudController {
   private readonly settingsModal = getEl('settings-modal');
   private readonly onboardingCard = getEl('onboarding-card');
   private readonly touchControls = getEl('touch-controls');
+  private readonly faceLabOverlay = getEl('face-lab-overlay');
+  private faceChar: CharacterId | 'zombie' = 'aura';
+  private faceExpr: FaceExpressionId = 'neutral';
 
   // Menu selectors
   private readonly mapSelect = getEl<HTMLSelectElement>('menu-map-select');
@@ -186,6 +191,38 @@ export class HudController {
     this.on(this.hapticsCheck, 'change', () => this.callbacks.onSettingsChange({ hapticsEnabled: this.hapticsCheck.checked }));
     this.on(this.bloodCheck, 'change', () => this.callbacks.onSettingsChange({ bloodEffects: this.bloodCheck.checked }));
     this.on(this.muteCheck, 'change', () => this.callbacks.onSettingsChange({ muted: this.muteCheck.checked }));
+
+    // Interactive Face Lab bindings
+    this.on(getEl('btn-face-lab'), 'click', () => {
+      this.menuScreen.classList.add('is-hidden');
+      this.faceLabOverlay.classList.remove('is-hidden');
+      this.callbacks.onFaceShowcaseChange(true, this.faceChar, this.faceExpr);
+    });
+    this.on(getEl('btn-close-face-lab'), 'click', () => {
+      this.faceLabOverlay.classList.add('is-hidden');
+      this.menuScreen.classList.remove('is-hidden');
+      this.callbacks.onFaceShowcaseChange(false, this.faceChar, this.faceExpr);
+    });
+    const charBtns = Array.from(this.faceLabOverlay.querySelectorAll<HTMLButtonElement>('[data-face-char]'));
+    for (const btn of charBtns) {
+      this.on(btn, 'click', () => {
+        const val = btn.dataset.faceChar as CharacterId | 'zombie' | undefined;
+        if (!val) return;
+        this.faceChar = val;
+        for (const b of charBtns) b.classList.toggle('is-selected', b === btn);
+        this.callbacks.onFaceShowcaseChange(true, this.faceChar, this.faceExpr);
+      });
+    }
+    const exprBtns = Array.from(this.faceLabOverlay.querySelectorAll<HTMLButtonElement>('[data-face-expr]'));
+    for (const btn of exprBtns) {
+      this.on(btn, 'click', () => {
+        const val = btn.dataset.faceExpr as FaceExpressionId | undefined;
+        if (!val) return;
+        this.faceExpr = val;
+        for (const b of exprBtns) b.classList.toggle('is-selected', b === btn);
+        this.callbacks.onFaceShowcaseChange(true, this.faceChar, this.faceExpr);
+      });
+    }
   }
 
   applySettingsToUI(settings: UserSettings): void {
@@ -238,6 +275,7 @@ export class HudController {
     this.errorScreen.classList.toggle('is-hidden', state !== 'ERROR');
 
     if (state !== 'MENU' && state !== 'PAUSED') this.settingsModal.classList.add('is-hidden');
+    if (state !== 'MENU') this.faceLabOverlay.classList.add('is-hidden');
 
     if (state === 'MENU') {
       this.bestTimeEl.textContent = bestTimeSec !== null && bestTimeSec !== undefined ? `${bestTimeSec.toFixed(1)}s` : '--';

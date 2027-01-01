@@ -889,6 +889,39 @@ h2 {
     linear-gradient(to bottom, transparent calc(50% - 1px), rgba(248, 250, 252, 0.65) 50%, transparent calc(50% + 1px));
 }
 
+.face-lab {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: calc(14px + var(--safe-bottom));
+}
+
+.face-lab-bar {
+  pointer-events: auto;
+  width: min(760px, 100%);
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.face-lab-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.face-lab-row .selector-label { min-width: 58px; }
+.pill-btn.is-close { background: #dc2626; border-color: #fca5a5; color: #fff; }
+
 /* Result & Settings */
 .result-title.is-win { color: #4ade80; }
 .result-title.is-loss { color: #f87171; }

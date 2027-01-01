@@ -1,10 +1,7 @@
 import * as THREE from 'three';
 import type { EmoteId } from '../Scripts/Core/types';
+import { createSculptedFace, type FaceExpressionId, type SculptedFaceHandle } from './SculptedFaceFactory';
 
-/**
- * Fresnel rim-lit PBR material helper (adapted from organic lighting math).
- * Gives skin, hair, and tactical fabric natural edge catchlight instead of flat plastic shading.
- */
 function makeRimMaterial(
   colorHex: string | number,
   roughness: number,
@@ -24,7 +21,7 @@ function makeRimMaterial(
       .replace('#include <common>', '#include <common>\nuniform float uRim;\nuniform vec3 uRimC;')
       .replace(
         '#include <opaque_fragment>',
-        'float rf = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.8);\n' +
+        'float rf = pow(max(0.0001, 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0)), 2.8);\n' +
           'outgoingLight += uRimC * rf * uRim * (0.28 + diffuseColor.rgb) * (0.55 + 0.45 * normal.y);\n' +
           '#include <opaque_fragment>',
       );
@@ -63,10 +60,11 @@ export interface CharacterRigVisual {
   baseColor: THREE.Color;
   flashColor: THREE.Color;
   muzzleFlash: THREE.Mesh;
+  weaponMesh: THREE.Mesh | null;
   hpBarBg: THREE.Mesh;
   hpBarFill: THREE.Mesh;
   contactShadow: THREE.Mesh;
-  setExpression: (expr: 'neutral' | 'angry' | 'hurt' | 'dead', bloodLevel: number) => void;
+  setExpression: (expr: FaceExpressionId, bloodLevel: number) => void;
   animate: (
     walkPhase: number,
     speedFactor: number,
@@ -74,88 +72,16 @@ export interface CharacterRigVisual {
     attackSwing: number,
     emote: EmoteId,
     timeSec: number,
+    portraitMode?: boolean,
   ) => void;
   dispose: () => void;
 }
 
-// Smooth organic shared geometries (zero boxy cube heads!)
-const SHARED_HEAD = new THREE.SphereGeometry(0.5, 16, 14);
-const SHARED_EYE = new THREE.SphereGeometry(0.5, 12, 10);
-const SHARED_LID = new THREE.SphereGeometry(0.53, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
 const SHARED_LIMB = new THREE.CapsuleGeometry(0.5, 0.72, 6, 10);
-const SHARED_TORSO = new THREE.CylinderGeometry(0.52, 0.4, 1, 12);
+const SHARED_TORSO = new THREE.CylinderGeometry(0.52, 0.4, 1, 14);
 const SHARED_SPHERE = new THREE.SphereGeometry(0.5, 12, 10);
 const SHARED_BOX = new THREE.BoxGeometry(1, 1, 1);
 const SHARED_PLANE = new THREE.PlaneGeometry(1, 1);
-const SHARED_NOSE = new THREE.ConeGeometry(0.28, 1, 8);
-const SHARED_FANG = new THREE.ConeGeometry(0.2, 1, 6);
-
-const irisCache = new Map<string, THREE.CanvasTexture>();
-function getIrisTexture(eyeHex: string, isZombie: boolean): THREE.CanvasTexture {
-  const key = `${eyeHex}|${isZombie}`;
-  const cached = irisCache.get(key);
-  if (cached) return cached;
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = isZombie ? '#100c14' : '#f4f6f9';
-  ctx.fillRect(0, 0, 128, 128);
-  const cx = 64, cy = 64;
-  const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 34);
-  grad.addColorStop(0, '#070709');
-  grad.addColorStop(0.32, eyeHex);
-  grad.addColorStop(0.86, isZombie ? '#ef4444' : '#1f1612');
-  grad.addColorStop(1, isZombie ? '#140c14' : '#e2e8f0');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(cx, cy, isZombie ? 26 : 32, 0, Math.PI * 2);
-  ctx.fill();
-  // Specular corneal glint
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(cx - 9, cy - 10, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  irisCache.set(key, tex);
-  return tex;
-}
-
-const skinOverlayCache = new Map<string, THREE.CanvasTexture>();
-function getBloodMaskTexture(isZombie: boolean): THREE.CanvasTexture {
-  const key = isZombie ? 'z' : 'h';
-  const cached = skinOverlayCache.get(key);
-  if (cached) return cached;
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.clearRect(0, 0, 128, 128);
-  if (isZombie) {
-    ctx.strokeStyle = 'rgba(48, 14, 54, 0.7)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 6; i++) {
-      ctx.beginPath();
-      ctx.moveTo(16 + i * 18, 22);
-      ctx.lineTo(24 + i * 16, 48);
-      ctx.lineTo(18 + i * 18, 72);
-      ctx.stroke();
-    }
-  }
-  ctx.fillStyle = 'rgba(153, 27, 27, 0.85)';
-  ctx.beginPath();
-  ctx.arc(42, 68, 9, 0, Math.PI * 2);
-  ctx.arc(84, 78, 11, 0, Math.PI * 2);
-  ctx.arc(64, 96, 13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(60, 96, 5, 24);
-  ctx.fillRect(82, 78, 4, 28);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  skinOverlayCache.set(key, tex);
-  return tex;
-}
 
 export function createCharacterRig(
   spec: CharacterRigSpec,
@@ -174,22 +100,14 @@ export function createCharacterRig(
   const flashColor = new THREE.Color('#fef08a');
   const rimCol = spec.isZombie ? '#84cc16' : spec.isAlly ? '#7dd3fc' : '#ffd2a8';
 
-  const armorMat = makeRimMaterial(spec.armorHex, spec.isZombie ? 0.84 : 0.55, spec.isZombie ? 0.05 : 0.18, 0.42, rimCol);
+  const armorMat = makeRimMaterial(spec.armorHex, spec.isZombie ? 0.84 : 0.52, spec.isZombie ? 0.05 : 0.24, 0.45, rimCol);
   const pantsMat = makeRimMaterial(spec.isZombie ? 0x2c3228 : 0x1e293b, 0.82, 0.08, 0.25, rimCol);
-  const skinMat = makeRimMaterial(spec.skinHex, spec.isZombie ? 0.72 : 0.58, 0.02, 0.46, spec.isZombie ? '#a3e635' : '#ffc8a2');
-  const lidMat = makeRimMaterial(new THREE.Color(spec.skinHex).multiplyScalar(spec.isZombie ? 0.52 : 0.9).getHex(), 0.65, 0.02, 0.2, rimCol);
-  const accentMat = makeRimMaterial(spec.accentHex, 0.45, 0.28, 0.4, spec.accentHex);
-  const hairMat = makeRimMaterial(spec.hairHex ?? (spec.isZombie ? '#1c1917' : '#1b1411'), 0.85, 0.04, 0.22, '#94a3b8');
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.62, metalness: 0.35 });
-  const lipMat = new THREE.MeshStandardMaterial({ color: spec.isZombie ? 0x45121e : 0xa1554b, roughness: 0.48 });
-  const teethMat = new THREE.MeshBasicMaterial({ color: spec.isZombie ? 0xd9d0a8 : 0xf1ece1 });
+  const skinMat = makeRimMaterial(spec.skinHex, spec.isZombie ? 0.72 : 0.56, 0.02, 0.44, spec.isZombie ? '#a3e635' : '#ffc8a2');
+  const accentMat = makeRimMaterial(spec.accentHex, 0.42, 0.34, 0.42, spec.accentHex);
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.55, metalness: 0.45 });
 
   // Grounded contact shadow blob
-  const contactMat = new THREE.MeshBasicMaterial({
-    map: contactShadowTex,
-    transparent: true,
-    depthWrite: false,
-  });
+  const contactMat = new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, depthWrite: false });
   const contactShadow = new THREE.Mesh(SHARED_PLANE, contactMat);
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.025;
@@ -197,7 +115,7 @@ export function createCharacterRig(
   contactShadow.visible = showContactShadow;
   root.add(contactShadow);
 
-  // ===== SCULPTED LEGS (Hip + Thigh + Knee + Boot) =====
+  // Legs (Hip + Thigh + Knee + Calf + Boot)
   const makeLeg = (side: -1 | 1): THREE.Group => {
     const legPivot = new THREE.Group();
     legPivot.position.set(side * r * 0.34, h * 0.47, 0);
@@ -221,7 +139,7 @@ export function createCharacterRig(
   const legRPivot = makeLeg(1);
   bodyPivot.add(legLPivot, legRPivot);
 
-  // ===== ANATOMICAL TORSO, VEST, BELT & BACKPACK =====
+  // Torso, Vest, Belt & Backpack
   const pelvis = new THREE.Mesh(SHARED_SPHERE, pantsMat);
   pelvis.scale.set(r * 1.12, h * 0.15, r * 0.68);
   pelvis.position.set(0, h * 0.48, 0);
@@ -233,7 +151,6 @@ export function createCharacterRig(
   torso.castShadow = enableShadows;
   bodyPivot.add(torso);
 
-  // Tactical plate carrier vest & belt
   if (!spec.isCivilian) {
     const vest = new THREE.Mesh(SHARED_BOX, accentMat);
     vest.scale.set(r * 1.22, h * 0.16, r * 0.88);
@@ -242,7 +159,6 @@ export function createCharacterRig(
     belt.scale.set(r * 1.12, h * 0.05, r * 0.72);
     belt.position.set(0, h * 0.51, 0);
     bodyPivot.add(vest, belt);
-
     if (!spec.isZombie) {
       const pack = new THREE.Mesh(SHARED_BOX, darkMat);
       pack.scale.set(r * 0.78, h * 0.2, r * 0.34);
@@ -251,7 +167,6 @@ export function createCharacterRig(
     }
   }
 
-  // Shoulders
   for (const s of [-1, 1]) {
     const shoulder = new THREE.Mesh(SHARED_SPHERE, armorMat);
     shoulder.scale.set(r * 0.48, r * 0.44, r * 0.46);
@@ -259,117 +174,42 @@ export function createCharacterRig(
     bodyPivot.add(shoulder);
   }
 
-  // ===== SCULPTED SMOOTH HEAD, 3D EYES, BLINKING LIDS, BROWS, NOSE, EARS & MOUTH =====
+  // Tactical collar ring to blend neck into shoulders smoothly
+  const collar = new THREE.Mesh(SHARED_TORSO, darkMat);
+  collar.scale.set(r * 0.62, h * 0.055, r * 0.56);
+  collar.position.set(0, h * 0.785, 0);
+  collar.rotation.x = Math.PI;
+  bodyPivot.add(collar);
+
+  // ===== TRUE ANALYTIC SCULPTED HEAD (from Skill ZIP face math!) =====
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, h * 0.81, 0);
+  headGroup.position.set(0, h * 0.805, 0);
   const neck = new THREE.Mesh(SHARED_LIMB, skinMat);
-  neck.scale.set(r * 0.28, h * 0.06, r * 0.28);
-  neck.position.y = 0.01;
+  neck.scale.set(r * 0.34, h * 0.058, r * 0.32);
+  neck.position.y = 0.02;
   headGroup.add(neck);
 
-  const headR = r * 0.62;
-  const cranium = new THREE.Mesh(SHARED_HEAD, skinMat);
-  cranium.scale.set(headR * 1.05, headR * 1.24, headR * 1.12);
-  cranium.position.y = h * 0.095;
-  cranium.castShadow = enableShadows;
-  headGroup.add(cranium);
-
-  // Subtle jaw/chin taper
-  const jaw = new THREE.Mesh(SHARED_SPHERE, skinMat);
-  jaw.scale.set(headR * 0.82, headR * 0.62, headR * 0.85);
-  jaw.position.set(0, h * 0.045, -headR * 0.14);
-  headGroup.add(jaw);
-
-  // Ears
-  for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(SHARED_SPHERE, skinMat);
-    ear.scale.set(headR * 0.16, headR * 0.34, headR * 0.2);
-    ear.position.set(s * headR * 0.56, h * 0.092, 0.01);
-    headGroup.add(ear);
-  }
-
-  // Sculpted Nose
-  const nose = new THREE.Mesh(SHARED_NOSE, skinMat);
-  nose.scale.set(headR * 0.28, headR * 0.34, headR * 0.3);
-  nose.position.set(0, h * 0.088, -headR * 0.56);
-  nose.rotation.x = -Math.PI * 0.42;
-  headGroup.add(nose);
-
-  // 3D Eyeballs + Irises + Blinking Upper Eyelids + Brows
-  const irisMat = new THREE.MeshBasicMaterial({ map: getIrisTexture(spec.eyeHex, spec.isZombie) });
-  const upperLids: THREE.Mesh[] = [];
-  const brows: THREE.Mesh[] = [];
-  for (const s of [-1, 1]) {
-    const eyeGrp = new THREE.Group();
-    eyeGrp.position.set(s * headR * 0.22, h * 0.106, -headR * 0.44);
-    const eyeball = new THREE.Mesh(SHARED_EYE, irisMat);
-    eyeball.scale.setScalar(headR * 0.24);
-    eyeball.rotation.y = Math.PI * 0.5;
-    eyeGrp.add(eyeball);
-
-    const lid = new THREE.Mesh(SHARED_LID, lidMat);
-    lid.scale.setScalar(headR * 0.25);
-    lid.rotation.x = spec.isZombie ? -0.35 : -0.6;
-    eyeGrp.add(lid);
-    upperLids.push(lid);
-    headGroup.add(eyeGrp);
-
-    const brow = new THREE.Mesh(SHARED_BOX, hairMat);
-    brow.scale.set(headR * 0.28, headR * 0.055, headR * 0.06);
-    brow.position.set(s * headR * 0.22, h * 0.132, -headR * 0.5);
-    brow.rotation.z = s * (spec.isZombie || spec.isBoss ? -0.26 : -0.06);
-    brows.push(brow);
-    headGroup.add(brow);
-  }
-
-  // Animated Lips / Mouth / Zombie Fangs
-  const mouthGroup = new THREE.Group();
-  mouthGroup.position.set(0, h * 0.052, -headR * 0.5);
-  const mouthBar = new THREE.Mesh(SHARED_BOX, lipMat);
-  mouthBar.scale.set(headR * 0.34, headR * 0.085, headR * 0.07);
-  mouthGroup.add(mouthBar);
-
-  if (spec.isZombie) {
-    for (const s of [-1, 1]) {
-      const fang = new THREE.Mesh(SHARED_FANG, teethMat);
-      fang.scale.set(headR * 0.12, headR * 0.18, headR * 0.12);
-      fang.position.set(s * headR * 0.1, -headR * 0.06, -headR * 0.03);
-      fang.rotation.x = Math.PI;
-      mouthGroup.add(fang);
-    }
-  }
-  headGroup.add(mouthGroup);
-
-  // Blood / veins decal overlay on forehead & cheeks
-  const bloodMat = new THREE.MeshBasicMaterial({
-    map: getBloodMaskTexture(spec.isZombie),
-    transparent: true,
-    opacity: spec.isZombie ? 0.86 : 0,
-    depthWrite: false,
-  });
-  const bloodPlane = new THREE.Mesh(SHARED_PLANE, bloodMat);
-  bloodPlane.scale.set(headR * 0.88, headR * 0.96, 1);
-  bloodPlane.position.set(0, h * 0.088, -headR * 0.575);
-  bloodPlane.rotation.y = Math.PI;
-  headGroup.add(bloodPlane);
-
-  // Hair cap / Tactical helmet
   const isOperator = spec.id === 'aura' || spec.id === 'blitz' || spec.id === 'iron' || spec.id === 'shade';
-  const hairCap = new THREE.Mesh(SHARED_HEAD, (spec.isZombie || isOperator || spec.isCivilian) ? hairMat : spec.isAlly ? accentMat : armorMat);
-  hairCap.scale.set(headR * 1.14, headR * 0.68, headR * 1.18);
-  hairCap.position.set(0, h * 0.145, 0.015);
-  headGroup.add(hairCap);
-  if (spec.gender === 'f' && !spec.isZombie) {
-    const ponytail = new THREE.Mesh(SHARED_LIMB, hairMat);
-    ponytail.scale.set(headR * 0.24, headR * 0.42, headR * 0.24);
-    ponytail.position.set(0, h * 0.07, headR * 0.62);
-    ponytail.rotation.x = 0.42;
-    headGroup.add(ponytail);
-  }
-
+  const sculptedFace: SculptedFaceHandle = createSculptedFace({
+    id: spec.id,
+    gender: spec.gender ?? (spec.id === 'aura' || spec.id === 'shade' ? 'f' : 'm'),
+    skinHex: spec.skinHex,
+    eyeHex: spec.isZombie ? spec.eyeHex : isOperator ? '#5b341c' : spec.eyeHex,
+    hairHex: spec.hairHex ?? (spec.isZombie ? '#1c1917' : '#1b1411'),
+    isZombie: spec.isZombie,
+    isBoss: spec.isBoss,
+    hasHelmet: !spec.isZombie && !isOperator && !spec.isCivilian,
+    helmetHex: spec.isAlly ? spec.accentHex : spec.armorHex,
+  });
+  const faceScale = r * 0.4;
+  sculptedFace.group.scale.setScalar(faceScale);
+  sculptedFace.group.position.y = h * 0.118;
+  // Analytic face faces +Z locally; rotate PI to aim straight along game forward -Z!
+  sculptedFace.group.rotation.y = Math.PI;
+  headGroup.add(sculptedFace.group);
   bodyPivot.add(headGroup);
 
-  // ===== ARTICULATED ARMS (Shoulder + Upper Arm + Elbow + Forearm + Hand/Fingers) =====
+  // Arms (Shoulder + Upper Arm + Forearm + Hand)
   const makeArm = (side: -1 | 1): THREE.Group => {
     const p = new THREE.Group();
     p.position.set(side * r * 0.85, h * 0.73, 0);
@@ -379,7 +219,6 @@ export function createCharacterRig(
     const forearm = new THREE.Mesh(SHARED_LIMB, spec.isZombie ? skinMat : armorMat);
     forearm.scale.set(r * 0.25, h * 0.15, r * 0.25);
     forearm.position.y = -h * 0.24;
-    // Sculpted palm + thumb block
     const hand = new THREE.Mesh(SHARED_SPHERE, skinMat);
     hand.scale.set(r * 0.26, r * 0.32, r * 0.18);
     hand.position.set(0, -h * 0.35, -0.02);
@@ -390,14 +229,14 @@ export function createCharacterRig(
   const armRPivot = makeArm(1);
   bodyPivot.add(armLPivot, armRPivot);
 
-  // Weapon mesh aligned along forearm axis so arm pitch 1.54 aims horizontally forward (-Z)!
   const muzzleMat = new THREE.MeshBasicMaterial({ color: 0xffedd5, transparent: true, opacity: 0.95 });
   const muzzleFlash = new THREE.Mesh(SHARED_BOX, muzzleMat);
+  let weaponMesh: THREE.Mesh | null = null;
   if (spec.hasWeapon) {
-    const gun = new THREE.Mesh(SHARED_BOX, darkMat);
-    gun.scale.set(0.095, spec.isBoss ? 0.94 : 0.76, 0.14);
-    gun.position.set(0, -h * 0.31 - 0.15, -0.05);
-    armRPivot.add(gun);
+    weaponMesh = new THREE.Mesh(SHARED_BOX, darkMat);
+    weaponMesh.scale.set(0.095, spec.isBoss ? 0.94 : 0.76, 0.14);
+    weaponMesh.position.set(0, -h * 0.31 - 0.15, -0.05);
+    armRPivot.add(weaponMesh);
 
     muzzleFlash.scale.set(0.2, 0.24, 0.2);
     muzzleFlash.position.set(0, -h * 0.31 - 0.56, -0.05);
@@ -422,30 +261,12 @@ export function createCharacterRig(
   hpBarFill.visible = false;
   root.add(hpBarFill);
 
-  const blinkSeed = spec.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0) * 0.37;
-
-  const setExpression = (expr: 'neutral' | 'angry' | 'hurt' | 'dead', bloodLevel: number): void => {
-    bloodMat.opacity = spec.isZombie ? Math.min(1, 0.65 + bloodLevel * 0.35) : Math.min(0.9, bloodLevel);
-    if (expr === 'hurt') {
-      headGroup.rotation.x = 0.22;
-      mouthBar.scale.y = headR * 0.22;
-      brows[0].rotation.z = 0.2;
-      brows[1].rotation.z = -0.2;
-    } else if (expr === 'angry') {
-      headGroup.rotation.x = -0.06;
-      mouthBar.scale.y = spec.isZombie ? headR * 0.2 : headR * 0.11;
-      brows[0].rotation.z = 0.28;
-      brows[1].rotation.z = -0.28;
-    } else if (expr === 'dead') {
-      headGroup.rotation.x = 0.35;
-      mouthBar.scale.y = headR * 0.18;
-      upperLids.forEach((l) => { l.rotation.x = 0.45; });
-    } else {
-      headGroup.rotation.x = 0;
-      mouthBar.scale.y = headR * 0.08;
-      brows[0].rotation.z = spec.isZombie ? 0.25 : 0.06;
-      brows[1].rotation.z = spec.isZombie ? -0.25 : -0.06;
-    }
+  const setExpression = (expr: FaceExpressionId, bloodLevel: number): void => {
+    sculptedFace.setExpression(expr, bloodLevel);
+    if (expr === 'hurt') headGroup.rotation.x = 0.18;
+    else if (expr === 'angry') headGroup.rotation.x = -0.06;
+    else if (expr === 'dead') headGroup.rotation.x = 0.32;
+    else headGroup.rotation.x = 0;
   };
 
   const animate = (
@@ -455,18 +276,22 @@ export function createCharacterRig(
     attackSwing: number,
     emote: EmoteId,
     timeSec: number,
+    portraitMode = false,
   ): void => {
-    // Natural eye blinking cycle + idle breathing
-    const blinkCycle = (timeSec + blinkSeed) % 3.6;
-    const blinking = blinkCycle > 3.44;
-    for (const lid of upperLids) {
-      lid.rotation.x = blinking ? 0.42 : isZombie ? -0.32 : -0.58;
-    }
-
-    const breath = Math.sin(timeSec * 2.2 + blinkSeed) * 0.015;
+    sculptedFace.update(timeSec, Math.sin(timeSec * 0.7) * 0.12, Math.cos(timeSec * 0.5) * 0.05);
+    const breath = Math.sin(timeSec * 2.2) * 0.012;
     const stride = Math.sin(walkPhase) * 0.56 * Math.min(1, speedFactor);
     legLPivot.rotation.x = stride;
     legRPivot.rotation.x = -stride;
+    if (weaponMesh) weaponMesh.visible = !portraitMode;
+
+    if (portraitMode) {
+      bodyPivot.rotation.x = 0;
+      bodyPivot.position.y = breath;
+      armLPivot.rotation.set(0.08, 0, 0.16);
+      armRPivot.rotation.set(0.08, 0, -0.16);
+      return;
+    }
 
     if (emote === 'salute') {
       armRPivot.rotation.set(2.35, 0, -0.35);
@@ -504,40 +329,15 @@ export function createCharacterRig(
   };
 
   const dispose = (): void => {
-    armorMat.dispose();
-    pantsMat.dispose();
-    skinMat.dispose();
-    lidMat.dispose();
-    accentMat.dispose();
-    hairMat.dispose();
-    darkMat.dispose();
-    lipMat.dispose();
-    teethMat.dispose();
-    irisMat.dispose();
-    bloodMat.dispose();
-    muzzleMat.dispose();
-    contactMat.dispose();
-    barBgMat.dispose();
-    barFillMat.dispose();
+    sculptedFace.dispose();
+    armorMat.dispose(); pantsMat.dispose(); skinMat.dispose();
+    accentMat.dispose(); darkMat.dispose(); muzzleMat.dispose();
+    contactMat.dispose(); barBgMat.dispose(); barFillMat.dispose();
   };
 
   return {
-    root,
-    bodyPivot,
-    headGroup,
-    armLPivot,
-    armRPivot,
-    legLPivot,
-    legRPivot,
-    armorMat,
-    baseColor,
-    flashColor,
-    muzzleFlash,
-    hpBarBg,
-    hpBarFill,
-    contactShadow,
-    setExpression,
-    animate,
-    dispose,
+    root, bodyPivot, headGroup, armLPivot, armRPivot, legLPivot, legRPivot,
+    armorMat, baseColor, flashColor, muzzleFlash, weaponMesh, hpBarBg, hpBarFill, contactShadow,
+    setExpression, animate, dispose,
   };
 }

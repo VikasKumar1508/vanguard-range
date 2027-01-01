@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import charactersData from '../../Data/characters.json';
 import { createCharacterRig, type CharacterRigVisual } from '../../Prefabs/CharacterRig';
+import type { FaceExpressionId } from '../../Prefabs/SculptedFaceFactory';
 import { createWeaponViewVisual, type WeaponViewVisual } from '../../Prefabs/WeaponViewPrefab';
 import { buildArenaScene, type ArenaBuildResult } from '../../Scenes/ArenaScene';
 import { ObjectPool } from '../Core/ObjectPool';
@@ -82,6 +84,14 @@ export class SceneRenderer {
   private readonly tmpFwd = new THREE.Vector3(0, 0, 1);
   private readonly tmpQuat = new THREE.Quaternion();
 
+  private sceneEnvTarget: THREE.WebGLRenderTarget | null = null;
+  private faceShowcaseActive = false;
+  private faceShowcaseCharId: CharacterId | 'zombie' = 'aura';
+  private faceShowcaseExpr: FaceExpressionId = 'neutral';
+  private showcaseRig: CharacterRigVisual | null = null;
+  private showcaseRigKey = '';
+  private showcaseKeyLight: THREE.PointLight | null = null;
+
   constructor(
     container: HTMLElement,
     arena: ArenaConfig,
@@ -105,7 +115,7 @@ export class SceneRenderer {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = preset.enableShadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.maxPixelRatio));
@@ -113,6 +123,17 @@ export class SceneRenderer {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
+    // Instant built-in AAA PBR metallic & skin environment reflections (MIT, zero download!)
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new RoomEnvironment();
+      this.sceneEnvTarget = pmrem.fromScene(envScene, 0.04);
+      this.scene.environment = this.sceneEnvTarget.texture;
+      envScene.dispose();
+      pmrem.dispose();
+    } catch {
+      /* fallback cleanly if WebGL env unavailable */
+    }
     const aspect = Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight);
     this.camera = new THREE.PerspectiveCamera(68, aspect, 0.1, 240);
     this.camera.rotation.order = 'YXZ';
@@ -196,6 +217,76 @@ export class SceneRenderer {
   }
 
   setBloodEffects(enabled: boolean): void { this.bloodEnabled = enabled; }
+
+  setFaceShowcase(active: boolean, charId: CharacterId | 'zombie' = 'aura', expr: FaceExpressionId = 'neutral'): void {
+    const wasActive = this.faceShowcaseActive;
+    this.faceShowcaseActive = active;
+    this.faceShowcaseCharId = charId;
+    this.faceShowcaseExpr = expr;
+    if (!active) {
+      if (this.showcaseRig) this.showcaseRig.root.visible = false;
+      if (this.showcaseKeyLight) this.showcaseKeyLight.visible = false;
+      if (wasActive) {
+        this.currentFov = 68;
+        this.camera.fov = 68;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+  }
+
+  private ensureShowcaseRig(key: CharacterId | 'zombie'): CharacterRigVisual {
+    if (this.showcaseRig && this.showcaseRigKey === key) return this.showcaseRig;
+    if (this.showcaseRig) {
+      this.scene.remove(this.showcaseRig.root);
+      this.showcaseRig.dispose();
+    }
+    if (key === 'zombie') {
+      this.showcaseRig = createCharacterRig(
+        {
+          id: 'showcase_zombie',
+          isZombie: true,
+          isBoss: false,
+          isAlly: false,
+          height: 1.8,
+          radius: 0.45,
+          armorHex: '#4d5e48',
+          accentHex: '#bef264',
+          skinHex: '#7f8b75',
+          eyeHex: '#facc15',
+          hasWeapon: false,
+        },
+        this.textures.contactShadow,
+        this.preset.enableShadows,
+        true,
+      );
+    } else {
+      const def = charactersConfig.characters[key] ?? charactersConfig.characters.aura;
+      this.showcaseRig = createCharacterRig(
+        {
+          id: def.id,
+          gender: def.gender,
+          build: def.build,
+          isZombie: false,
+          isBoss: false,
+          isAlly: true,
+          height: 1.8 * def.heightScale,
+          radius: 0.44,
+          armorHex: def.armorColor,
+          accentHex: def.accentColor,
+          skinHex: def.skinColor,
+          hairHex: def.hairColor,
+          eyeHex: '#5b341c',
+          hasWeapon: true,
+        },
+        this.textures.contactShadow,
+        this.preset.enableShadows,
+        true,
+      );
+    }
+    this.showcaseRigKey = key;
+    this.scene.add(this.showcaseRig.root);
+    return this.showcaseRig;
+  }
 
   applyAtmosphere(atmo: AtmosphereId, mapId?: MapId): void {
     this.currentAtmo = atmo;
@@ -492,6 +583,42 @@ export class SceneRenderer {
     const p = sim.player;
     const isThirdPerson = p.emote !== 'none' || p.flipTimer > 0 || p.inVehicle;
 
+    // Wind sway on trees, palms, cypress, and pines
+    const sway = this.arenaBuild.floraSwayTargets;
+    for (let i = 0; i < sway.length; i++) {
+      sway[i].rotation.z = Math.sin(this.animTimeSec * 1.3 + i * 0.9) * 0.03;
+    }
+
+    // Close-up Interactive Character Face Screen showcase (clear south courtyard lane)
+    if (this.faceShowcaseActive) {
+      const rig = this.ensureShowcaseRig(this.faceShowcaseCharId);
+      const scaleH =
+        this.faceShowcaseCharId === 'zombie'
+          ? 1.0
+          : (charactersConfig.characters[this.faceShowcaseCharId]?.heightScale ?? 1.0);
+      const headY = 1.57 * scaleH;
+      if (!this.showcaseKeyLight) {
+        this.showcaseKeyLight = new THREE.PointLight(0xfff1dd, 4.2, 7.5, 1.5);
+        this.scene.add(this.showcaseKeyLight);
+      }
+      this.showcaseKeyLight.visible = true;
+      this.showcaseKeyLight.position.set(0.7, headY + 0.35, 23.75);
+      rig.root.visible = true;
+      rig.root.position.set(0, 0, 25.5);
+      rig.root.rotation.y = Math.sin(this.animTimeSec * 0.55) * 0.28;
+      rig.setExpression(this.faceShowcaseExpr, this.faceShowcaseCharId === 'zombie' ? 0.92 : 0);
+      rig.animate(this.animTimeSec * 1.4, 0, this.faceShowcaseCharId === 'zombie', 0, 'none', this.animTimeSec, true);
+      this.weaponView.root.visible = false;
+      this.camera.fov = 38;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.set(0, headY + 0.03, 23.82);
+      this.camera.lookAt(0, headY - 0.06, 25.5);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    if (this.showcaseRig) this.showcaseRig.root.visible = false;
+    if (this.showcaseKeyLight) this.showcaseKeyLight.visible = false;
+
     // Snowfall animation on Frost Valley
     if (this.arenaBuild.snowPoints) {
       const arr = this.arenaBuild.snowPoints.geometry.attributes.position.array as Float32Array;
@@ -605,7 +732,10 @@ export class SceneRenderer {
     this.disposed = true;
     this.resetEffects();
     if (this.playerAvatar) { this.scene.remove(this.playerAvatar.root); this.playerAvatar.dispose(); }
+    if (this.showcaseRig) { this.scene.remove(this.showcaseRig.root); this.showcaseRig.dispose(); }
+    if (this.showcaseKeyLight) { this.scene.remove(this.showcaseKeyLight); this.showcaseKeyLight.dispose(); this.showcaseKeyLight = null; }
     if (this.rescueVisual) { this.scene.remove(this.rescueVisual.root); this.rescueVisual.dispose(); }
+    if (this.sceneEnvTarget) { this.sceneEnvTarget.dispose(); this.sceneEnvTarget = null; }
     this.arenaBuild.dispose();
     this.weaponView.dispose();
     disposeTextureBundle(this.textures);

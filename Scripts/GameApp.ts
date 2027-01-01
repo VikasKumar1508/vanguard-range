@@ -45,6 +45,7 @@ export class GameApp {
     const settings = this.save.getSettings();
     const preset = presetsConfig.presets[settings.graphicsPreset] ?? presetsConfig.presets.medium;
     this.audio.configure(settings.masterVolume, settings.sfxVolume, settings.muted, settings.musicVolume, settings.ambienceVolume);
+    this.audio.setThemeMap(settings.selectedMap);
 
     this.fsm.transition('LOADING');
     this.sim = new GameSimulation(arenaConfig, weaponsConfig, enemiesConfig, 20270101, {
@@ -76,13 +77,17 @@ export class GameApp {
     );
 
     this.hud = new HudController(weaponsConfig, {
-      onStartMatch: () => this.startNewMatch(),
+      onStartMatch: () => { this.renderer.setFaceShowcase(false); this.startNewMatch(); },
       onPause: () => this.pauseMatch(),
       onResume: () => this.resumeMatch(),
       onRestart: () => this.startNewMatch(),
-      onReturnMenu: () => this.returnToMenu(),
+      onReturnMenu: () => { this.renderer.setFaceShowcase(false); this.returnToMenu(); },
       onSettingsChange: (partial) => this.handleSettingsChange(partial),
       onDismissOnboarding: () => this.save.dismissOnboarding(),
+      onFaceShowcaseChange: (active, charId, expr) => {
+        this.audio.unlock();
+        this.renderer.setFaceShowcase(active, charId, expr);
+      },
     });
     this.hud.applySettingsToUI(settings);
 
@@ -92,7 +97,7 @@ export class GameApp {
     this.renderer.renderFrame(this.sim, 1 / 60, 16.6);
     this.startLoop();
 
-    logger.info('GameApp', 'Vanguard Range v2.0 initialized', {
+    logger.info('GameApp', 'Vanguard Range v3.0 initialized', {
       map: settings.selectedMap, mode: settings.gameMode, diff: settings.difficulty, char: settings.selectedCharacter,
     });
   }
@@ -130,6 +135,9 @@ export class GameApp {
     }
     if (partial.atmosphere || partial.selectedMap) {
       this.renderer.applyAtmosphere(updated.atmosphere, updated.selectedMap);
+    }
+    if (partial.selectedMap) {
+      this.audio.setThemeMap(updated.selectedMap);
     }
     if (partial.selectedCharacter !== undefined || partial.squadMode !== undefined || partial.gameMode !== undefined || partial.difficulty !== undefined) {
       this.sim.setModeOptions(updated.squadMode, updated.selectedCharacter, updated.gameMode, updated.difficulty);
@@ -193,6 +201,10 @@ export class GameApp {
           const shot = ev.payload as ShotEvent;
           this.renderer.spawnShotVfx(shot);
           this.audio.playShot(shot.shooter, shot.weaponId);
+          if (shot.hitType === 'enemy_head') this.audio.playBulletImpact('head');
+          else if (shot.hitType === 'enemy_body') this.audio.playBulletImpact('flesh');
+          else if (shot.hitType === 'gloo') this.audio.playBulletImpact('gloo');
+          else if (shot.hitType === 'world') this.audio.playBulletImpact('world');
           if (shot.shooter === 'player') {
             if (shot.hitType === 'enemy_head') { this.hud.triggerHitMarker('headshot'); this.audio.playHit(true); this.triggerHaptic(18); }
             else if (shot.hitType === 'enemy_body') { this.hud.triggerHitMarker('normal'); this.audio.playHit(false); this.triggerHaptic(10); }

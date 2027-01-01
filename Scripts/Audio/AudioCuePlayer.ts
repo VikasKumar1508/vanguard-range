@@ -20,11 +20,16 @@ export class AudioCuePlayer {
 
   private musicTimer: number | null = null;
   private musicStep = 0;
+  private themeMap: 'mumbai_rail' | 'agra_monument' | 'frost_valley' = 'mumbai_rail';
   private heartbeatTimer = 0;
   private rotorTimer = 0;
   private engineTimer = 0;
   private duckTimer = 0;
   private playingMusic = false;
+
+  setThemeMap(mapId: 'mumbai_rail' | 'agra_monument' | 'frost_valley'): void {
+    this.themeMap = mapId;
+  }
 
   configure(
     masterVolume: number,
@@ -67,7 +72,6 @@ export class AudioCuePlayer {
       this.ambienceGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
-      // Pre-allocate 1.2s white noise buffer (zero runtime GC)
       const len = Math.floor(this.ctx.sampleRate * 1.2);
       this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = this.noiseBuffer.getChannelData(0);
@@ -87,64 +91,71 @@ export class AudioCuePlayer {
   private startThemeMusic(): void {
     if (this.playingMusic || typeof window === 'undefined') return;
     this.playingMusic = true;
-    // Original dark tactical synth groove at ~112 BPM (eighth-note step = 268ms)
-    const bassNotes = [73.42, 73.42, 87.31, 73.42, 65.41, 65.41, 58.27, 65.41]; // D2-F2-C2-Bb1
-    const arpNotes = [293.66, 349.23, 440.0, 349.23, 261.63, 329.63, 392.0, 329.63];
+
+    const themes = {
+      mumbai_rail: {
+        bass: [73.42, 73.42, 87.31, 73.42, 65.41, 65.41, 58.27, 65.41],
+        arp: [293.66, 349.23, 440.0, 349.23, 261.63, 329.63, 392.0, 329.63],
+        wave: 'triangle' as OscillatorType,
+      },
+      agra_monument: {
+        // Phrygian / Raag Bhairav-inspired cinematic golden-hour minor motif
+        bass: [65.41, 65.41, 69.3, 65.41, 82.41, 69.3, 65.41, 58.27],
+        arp: [261.63, 277.18, 329.63, 349.23, 392.0, 415.3, 329.63, 277.18],
+        wave: 'sawtooth' as OscillatorType,
+      },
+      frost_valley: {
+        // Glacial ambient minor pulse
+        bass: [55.0, 55.0, 65.41, 55.0, 49.0, 49.0, 58.27, 49.0],
+        arp: [440.0, 523.25, 659.25, 523.25, 392.0, 493.88, 587.33, 440.0],
+        wave: 'sine' as OscillatorType,
+      },
+    };
 
     this.musicTimer = window.setInterval(() => {
       if (!this.ctx || !this.musicGain || this.ctx.state !== 'running' || this.muted || this.musicVolume <= 0.01) return;
       const now = this.ctx.currentTime;
+      const theme = themes[this.themeMap] ?? themes.mumbai_rail;
       const step = this.musicStep % 8;
       const bar = Math.floor(this.musicStep / 8) % 4;
       this.musicStep++;
 
-      // Deep sub-bass pulse
       const bass = this.ctx.createOscillator();
       const bFilter = this.ctx.createBiquadFilter();
       const bGain = this.ctx.createGain();
       bass.type = 'sawtooth';
-      bass.frequency.setValueAtTime(bassNotes[step] * (bar === 3 ? 1.122 : 1), now);
+      bass.frequency.setValueAtTime(theme.bass[step] * (bar === 3 ? 1.122 : 1), now);
       bFilter.type = 'lowpass';
-      bFilter.frequency.setValueAtTime(step % 2 === 0 ? 340 : 190, now);
+      bFilter.frequency.setValueAtTime(step % 2 === 0 ? 360 : 190, now);
       bGain.gain.setValueAtTime(step % 2 === 0 ? 0.16 : 0.09, now);
       bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-      bass.connect(bFilter);
-      bFilter.connect(bGain);
-      bGain.connect(this.musicGain);
-      bass.start(now);
-      bass.stop(now + 0.25);
+      bass.connect(bFilter); bFilter.connect(bGain); bGain.connect(this.musicGain);
+      bass.start(now); bass.stop(now + 0.25);
 
-      // Driving kick on downbeats
-      if (step === 0 || step === 4 || (bar % 2 === 1 && step === 6)) {
+      if (step === 0 || step === 4 || (bar % 2 === 1 && step === 6) || (this.themeMap === 'mumbai_rail' && step === 3)) {
         const kick = this.ctx.createOscillator();
         const kGain = this.ctx.createGain();
         kick.type = 'sine';
-        kick.frequency.setValueAtTime(125, now);
-        kick.frequency.exponentialRampToValueAtTime(38, now + 0.14);
-        kGain.gain.setValueAtTime(0.28, now);
+        kick.frequency.setValueAtTime(step === 3 ? 175 : 128, now);
+        kick.frequency.exponentialRampToValueAtTime(step === 3 ? 68 : 36, now + 0.14);
+        kGain.gain.setValueAtTime(step === 3 ? 0.14 : 0.28, now);
         kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-        kick.connect(kGain);
-        kGain.connect(this.musicGain);
-        kick.start(now);
-        kick.stop(now + 0.19);
+        kick.connect(kGain); kGain.connect(this.musicGain);
+        kick.start(now); kick.stop(now + 0.19);
       }
 
-      // Atmospheric minor pad / arpeggio shimmer
       if (step % 2 === 0 && bar >= 1) {
         const lead = this.ctx.createOscillator();
         const lGain = this.ctx.createGain();
-        lead.type = 'triangle';
-        lead.frequency.setValueAtTime(arpNotes[(step + bar) % arpNotes.length], now);
-        lGain.gain.setValueAtTime(0.045, now);
-        lGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-        lead.connect(lGain);
-        lGain.connect(this.musicGain);
-        lead.start(now);
-        lead.stop(now + 0.44);
+        lead.type = theme.wave;
+        lead.frequency.setValueAtTime(theme.arp[(step + bar) % theme.arp.length], now);
+        lGain.gain.setValueAtTime(this.themeMap === 'frost_valley' ? 0.036 : 0.048, now);
+        lGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+        lead.connect(lGain); lGain.connect(this.musicGain);
+        lead.start(now); lead.stop(now + 0.46);
       }
 
-      // Crisp off-beat hi-hat noise
-      if (this.noiseBuffer && (step % 2 === 1)) {
+      if (this.noiseBuffer && step % 2 === 1) {
         const src = this.ctx.createBufferSource();
         src.buffer = this.noiseBuffer;
         const hp = this.ctx.createBiquadFilter();
@@ -153,13 +164,10 @@ export class AudioCuePlayer {
         const hGain = this.ctx.createGain();
         hGain.gain.setValueAtTime(0.025, now);
         hGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-        src.connect(hp);
-        hp.connect(hGain);
-        hGain.connect(this.musicGain);
-        src.start(now);
-        src.stop(now + 0.05);
+        src.connect(hp); hp.connect(hGain); hGain.connect(this.musicGain);
+        src.start(now); src.stop(now + 0.05);
       }
-    }, 268);
+    }, 264);
   }
 
   private playNoiseBurst(
@@ -454,6 +462,32 @@ export class AudioCuePlayer {
     osc.start(now);
     osc.stop(now + 0.19);
     this.triggerDuck(0.3);
+  }
+
+  playBulletImpact(kind: 'flesh' | 'head' | 'world' | 'gloo'): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || this.muted) return;
+    if (kind === 'flesh') {
+      // Wet low-mid punch + crisp snap
+      this.playNoiseBurst(this.sfxGain, 0.08, 'bandpass', 420, 2.0, 0.24);
+    } else if (kind === 'head') {
+      // Crisp metallic helmet crack + flesh punch
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1680, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.09);
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.connect(g); g.connect(this.sfxGain);
+      osc.start(now); osc.stop(now + 0.11);
+      this.playNoiseBurst(this.sfxGain, 0.09, 'bandpass', 1200, 1.4, 0.22);
+    } else if (kind === 'gloo') {
+      this.playNoiseBurst(this.sfxGain, 0.09, 'bandpass', 2400, 3.0, 0.16);
+    } else {
+      // Subtle concrete/steel ricochet ping
+      this.playNoiseBurst(this.sfxGain, 0.06, 'highpass', 3200, 1.5, 0.08);
+    }
   }
 
   playExplosion(): void {

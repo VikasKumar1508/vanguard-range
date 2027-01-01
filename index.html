@@ -14,9 +14,9 @@
     />
     <meta
       name="description"
-      content="Vanguard Range v2.0 — Mobile-first 3D Battle Royale & Zombie Survival Shooter with sculpted rim-lit humans/zombies, 4 operators, 6 weapons, gloo walls, grenades, shrinking safe zone, 3 city maps, vehicles, helicopter rescue & Android APK."
+      content="Vanguard Range v3.0 — Mobile-first 3D Battle Royale & Zombie Survival Shooter with sculpted expressive faces, PBR metallic reflections, map-specific flora, 4 operators, 6 weapons, gloo walls, grenades, shrinking safe zone, 3 city maps, vehicles, helicopter rescue & Android APK."
     />
-    <title>Vanguard Range v2.0 — Battle Royale Edition</title>
+    <title>Vanguard Range v3.0 — Battle Royale Edition</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -27,23 +27,23 @@
         <div class="portrait-card">
           <div class="portrait-icon">↻</div>
           <h2>Rotate to Landscape</h2>
-          <p>Vanguard Range v2.0 is built for landscape 16:9 to 21:9 play.</p>
+          <p>Vanguard Range v3.0 is built for landscape 16:9 to 21:9 play.</p>
         </div>
       </div>
 
       <section id="loading-screen" class="screen-overlay">
         <div class="loading-box">
-          <div class="eyebrow">VANGUARD RANGE v2.0</div>
+          <div class="eyebrow">VANGUARD RANGE v3.0</div>
           <h1>BATTLE ROYALE</h1>
           <div class="loading-bar"><span class="loading-bar-fill"></span></div>
-          <p>Initializing sculpted operators, 3 city maps, safe zone &amp; audio buses…</p>
+          <p>Initializing sculpted faces, IBL reflections, flora, 3 city maps &amp; audio themes…</p>
         </div>
       </section>
 
       <!-- Main Lobby -->
       <section id="menu-screen" class="screen-overlay is-hidden">
         <div class="menu-panel lobby-panel">
-          <div class="eyebrow">V2.0 · BATTLE ROYALE &amp; ZOMBIE SURVIVAL</div>
+          <div class="eyebrow">V3.0 · BATTLE ROYALE &amp; ZOMBIE SURVIVAL</div>
           <h1>VANGUARD RANGE</h1>
 
           <div class="lobby-select-grid">
@@ -115,12 +115,37 @@
 
           <div class="menu-actions">
             <button id="btn-play" class="btn btn-primary" type="button">DEPLOY</button>
+            <button id="btn-face-lab" class="btn btn-secondary" type="button">FACES</button>
             <button id="btn-menu-settings" class="btn btn-secondary" type="button">SETTINGS</button>
-            <a id="btn-download-apk" class="btn btn-apk" href="./VanguardRange-v2.0.0.apk" download="VanguardRange-v2.0.0.apk">GET APK</a>
+            <a id="btn-download-apk" class="btn btn-apk" href="./VanguardRange-v3.0.0.apk" download="VanguardRange-v3.0.0.apk">GET APK</a>
           </div>
           <p class="control-hint">
             PC: WASD Move · Click Aim · F Fire · E ADS · T Scope · R Reload · Q Swap · B Gloo Wall · N Grenade · Z Skill · X Flip · G Emote · H Med · P Prone · V SUV
           </p>
+        </div>
+      </section>
+
+      <!-- Interactive 3D Character & Zombie Face Inspector -->
+      <section id="face-lab-overlay" class="face-lab is-hidden" aria-label="Character Face Inspector">
+        <div class="face-lab-bar">
+          <div class="face-lab-row">
+            <span class="selector-label">MODEL</span>
+            <button class="pill-btn is-selected" data-face-char="aura" type="button">AURA</button>
+            <button class="pill-btn" data-face-char="blitz" type="button">BLITZ</button>
+            <button class="pill-btn" data-face-char="iron" type="button">IRON</button>
+            <button class="pill-btn" data-face-char="shade" type="button">SHADE</button>
+            <button class="pill-btn" data-face-char="zombie" type="button">ZOMBIE</button>
+          </div>
+          <div class="face-lab-row">
+            <span class="selector-label">EMOTION</span>
+            <button class="pill-btn is-selected" data-face-expr="neutral" type="button">NEUTRAL</button>
+            <button class="pill-btn" data-face-expr="angry" type="button">ANGRY</button>
+            <button class="pill-btn" data-face-expr="smile" type="button">SMILE</button>
+            <button class="pill-btn" data-face-expr="shocked" type="button">SHOCK</button>
+            <button class="pill-btn" data-face-expr="evil" type="button">EVIL</button>
+            <button class="pill-btn" data-face-expr="scared" type="button">SCARED</button>
+            <button id="btn-close-face-lab" class="pill-btn is-close" type="button">BACK</button>
+          </div>
         </div>
       </section>
 

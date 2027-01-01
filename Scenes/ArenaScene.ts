@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildMapFloraAndProps } from '../Prefabs/EnvironmentProps';
 import type { ArenaConfig, AtmosphereId, GraphicsPresetDef, MapId } from '../Scripts/Core/types';
 import type { TextureBundle } from '../Scripts/Rendering/TextureFactory';
 
@@ -14,6 +15,7 @@ export interface ArenaBuildResult {
   tailRotor: THREE.Group;
   heliStrobe: THREE.Mesh;
   snowPoints: THREE.Points | null;
+  floraSwayTargets: THREE.Object3D[];
   applyAtmosphere: (atmo: AtmosphereId, mapId: MapId, scene: THREE.Scene, fogFar: number) => void;
   dispose: () => void;
 }
@@ -355,8 +357,13 @@ export function buildArenaScene(
     }
   };
 
+  const flora = buildMapFloraAndProps(mapId);
+  group.add(flora.group);
+  disposables.push({ dispose: flora.dispose });
+
   return {
     group, hemiLight, sunLight, fillLight, trainGroup, suvGroup, heliGroup, mainRotor, tailRotor, heliStrobe, snowPoints,
+    floraSwayTargets: flora.swayTargets,
     applyAtmosphere,
     dispose: () => { for (const d of disposables) d.dispose(); },
   };
