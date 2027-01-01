@@ -688,6 +688,128 @@ h2 {
   transform: scaleX(-1) scale(0.95);
 }
 
+/* Phase 1 Menu Selectors & APK Button */
+.selector-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.selector-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.selector-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.pill-row {
+  display: flex;
+  gap: 4px;
+}
+
+.pill-btn {
+  flex: 1;
+  min-height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: rgba(30, 41, 59, 0.85);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.pill-btn.is-selected {
+  background: rgba(217, 119, 6, 0.9);
+  border-color: #fde68a;
+  color: #fff;
+}
+
+.skill-hint {
+  margin: 0 0 12px;
+  font-size: 11px;
+  color: #fde68a;
+}
+
+.btn-apk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  background: #0f766e;
+  color: #fff;
+}
+
+/* Blood Splatter Screen Overlay */
+#blood-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 12% 18%, rgba(153, 27, 27, 0.58) 0%, transparent 24%),
+    radial-gradient(circle at 88% 22%, rgba(127, 29, 29, 0.52) 0%, transparent 22%),
+    radial-gradient(circle at 84% 82%, rgba(153, 27, 27, 0.56) 0%, transparent 26%),
+    radial-gradient(circle at 16% 85%, rgba(127, 29, 29, 0.45) 0%, transparent 22%);
+}
+
+.squad-strip {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #7dd3fc;
+  padding-top: 2px;
+  white-space: nowrap;
+}
+
+/* Utility action buttons (Skill, Med, Emote, Drive) */
+.left-utility-bar {
+  position: fixed;
+  bottom: calc(168px * var(--touch-scale) + var(--safe-bottom));
+  left: calc(20px + var(--safe-left));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.util-btn {
+  min-width: calc(54px * var(--touch-scale));
+  height: calc(34px * var(--touch-scale));
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 250, 252, 0.42);
+  background: rgba(15, 23, 42, 0.68);
+  color: var(--text-main);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.util-btn.is-skill { border-color: #fbbf24; color: #fef08a; }
+.util-btn.is-skill.is-active { background: rgba(217, 119, 6, 0.9); color: #fff; }
+.util-btn.is-med { border-color: #4ade80; color: #bbf7d0; }
+.util-btn.is-veh { border-color: #2dd4bf; background: rgba(15, 118, 110, 0.85); color: #fff; }
+.util-btn.is-cooldown,
+.touch-btn.is-cooldown { opacity: 0.5; }
+
+.touch-btn.is-flip {
+  right: calc(66px * var(--touch-scale));
+  bottom: calc(146px * var(--touch-scale));
+  border-color: #38bdf8;
+}
+
 /* Result & Settings */
 .result-title.is-win { color: #4ade80; }
 .result-title.is-loss { color: #f87171; }

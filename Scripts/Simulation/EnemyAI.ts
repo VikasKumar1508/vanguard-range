@@ -14,6 +14,16 @@ export interface EnemyShotRequest {
   archetype: EnemyArchetypeDef;
   origin: Vec3;
   aimDir: Vec3;
+  isMelee: boolean;
+}
+
+export interface CombatTarget {
+  isPlayer: boolean;
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  eyeHeight: number;
 }
 
 function normalizeAngleRad(angle: number): number {
@@ -24,27 +34,26 @@ function normalizeAngleRad(angle: number): number {
 }
 
 function yawToward(fromX: number, fromZ: number, toX: number, toZ: number): number {
-  // Forward is (-sin(yaw), -cos(yaw))
   return Math.atan2(-(toX - fromX), -(toZ - fromZ));
 }
 
 function pickBestCoverNode(
   enemy: EnemyEntity,
-  player: PlayerState,
+  target: CombatTarget,
   arena: ArenaConfig,
   colliders: readonly AABB[],
 ): { x: number; z: number } | null {
   let bestNode: { x: number; z: number } | null = null;
   let bestScore = -Infinity;
-  const playerEye: Vec3 = { x: player.x, y: player.y + 1.5, z: player.z };
+  const targetEye: Vec3 = { x: target.x, y: target.y + target.eyeHeight, z: target.z };
 
   for (const node of arena.coverNodes) {
     const distToEnemy = Math.hypot(node.x - enemy.x, node.z - enemy.z);
-    const distToPlayer = Math.hypot(node.x - player.x, node.z - player.z);
-    if (distToPlayer < 6) continue;
+    const distToTarget = Math.hypot(node.x - target.x, node.z - target.z);
+    if (distToTarget < 7) continue;
     const nodeEye: Vec3 = { x: node.x, y: 1.4, z: node.z };
-    const occluded = !hasLineOfSight(nodeEye, playerEye, colliders);
-    const score = (occluded ? 20 : 0) + distToPlayer * 0.4 - distToEnemy * 0.65;
+    const occluded = !hasLineOfSight(nodeEye, targetEye, colliders);
+    const score = (occluded ? 20 : 0) + distToTarget * 0.35 - distToEnemy * 0.65;
     if (score > bestScore) {
       bestScore = score;
       bestNode = node;
@@ -57,15 +66,17 @@ export function stepEnemyAI(
   enemy: EnemyEntity,
   dt: number,
   player: PlayerState,
+  target: CombatTarget,
   arena: ArenaConfig,
   enemiesConfig: EnemiesConfig,
   colliders: readonly AABB[],
   rng: () => number,
   onShotRequest: (req: EnemyShotRequest) => void,
+  onSnarl: (enemy: EnemyEntity) => void,
   recentPlayerShotHeard: boolean,
 ): void {
   if (!enemy.alive) {
-    enemy.deathTimer = Math.min(enemy.deathTimer + dt, 2.0);
+    enemy.deathTimer = Math.min(enemy.deathTimer + dt, 2.5);
     return;
   }
 
@@ -74,20 +85,21 @@ export function stepEnemyAI(
 
   enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
   enemy.muzzleFlashTimer = Math.max(0, enemy.muzzleFlashTimer - dt);
+  enemy.attackSwingTimer = Math.max(0, enemy.attackSwingTimer - dt);
   enemy.stateTimer += dt;
   enemy.cooldownTimer = Math.max(0, enemy.cooldownTimer - dt);
   enemy.shotTimer = Math.max(0, enemy.shotTimer - dt);
 
-  const dxP = player.x - enemy.x;
-  const dzP = player.z - enemy.z;
-  const distToPlayer = Math.hypot(dxP, dzP);
+  const dxT = target.x - enemy.x;
+  const dzT = target.z - enemy.z;
+  const distToTarget = Math.hypot(dxT, dzT);
 
   // Distance-based perception tick LOD
   const lod = enemiesConfig.aiLod;
   const perceptionInterval =
-    distToPlayer <= lod.nearDistanceM
+    distToTarget <= lod.nearDistanceM
       ? lod.nearTickSec
-      : distToPlayer <= lod.midDistanceM
+      : distToTarget <= lod.midDistanceM
         ? lod.midTickSec
         : lod.farTickSec;
 
@@ -96,37 +108,34 @@ export function stepEnemyAI(
     enemy.aiTickAccum = 0;
 
     const enemyEye: Vec3 = { x: enemy.x, y: enemy.y + arch.eyeHeight, z: enemy.z };
-    const playerEye: Vec3 = {
-      x: player.x,
-      y: player.y + (player.crouching ? arena.player.crouchEyeHeight : arena.player.standEyeHeight),
-      z: player.z,
-    };
+    const targetEye: Vec3 = { x: target.x, y: target.y + target.eyeHeight, z: target.z };
 
-    const angleToPlayer = yawToward(enemy.x, enemy.z, player.x, player.z);
-    const angleDiff = Math.abs(normalizeAngleRad(angleToPlayer - enemy.yaw));
+    const angleToTarget = yawToward(enemy.x, enemy.z, target.x, target.z);
+    const angleDiff = Math.abs(normalizeAngleRad(angleToTarget - enemy.yaw));
     const halfFov = ((arch.fovDeg * 0.5) * Math.PI) / 180;
     const inVisionCone =
-      distToPlayer <= arch.detectionRangeM &&
-      (angleDiff <= halfFov || distToPlayer < 8.5 || enemy.aiState === 'ENGAGE');
+      distToTarget <= arch.detectionRangeM &&
+      (angleDiff <= halfFov || distToTarget < 11 || enemy.aiState === 'ENGAGE');
 
-    const sees = inVisionCone && hasLineOfSight(enemyEye, playerEye, colliders);
-    enemy.seesPlayer = sees;
+    const sees = inVisionCone && (arch.isMelee ? distToTarget < 34 : hasLineOfSight(enemyEye, targetEye, colliders));
+    enemy.seesPlayer = sees && target.isPlayer ? true : sees;
 
     if (sees) {
-      enemy.lastKnownPlayerX = player.x;
-      enemy.lastKnownPlayerZ = player.z;
-    } else if (recentPlayerShotHeard && distToPlayer <= arch.hearingRangeM) {
+      enemy.lastKnownPlayerX = target.x;
+      enemy.lastKnownPlayerZ = target.z;
+    } else if (recentPlayerShotHeard && distToTarget <= arch.hearingRangeM) {
       enemy.lastKnownPlayerX = player.x;
       enemy.lastKnownPlayerZ = player.z;
       if (enemy.aiState === 'PATROL') {
-        enemy.aiState = 'INVESTIGATE';
+        enemy.aiState = arch.isMelee ? 'ENGAGE' : 'INVESTIGATE';
         enemy.stateTimer = 0;
         enemy.targetX = player.x;
         enemy.targetZ = player.z;
+        if (arch.kind === 'zombie') onSnarl(enemy);
       }
     }
 
-    // Stuck recovery check
+    // Stuck recovery
     const movedSinceCheck = Math.hypot(enemy.x - enemy.lastCheckX, enemy.z - enemy.lastCheckZ);
     if (enemy.aiState !== 'ENGAGE' && enemy.aiState !== 'RELOAD') {
       if (movedSinceCheck < lod.stuckDistanceThresholdM) {
@@ -151,7 +160,7 @@ export function stepEnemyAI(
     }
   }
 
-  // Handle reloading
+  // Handle reload (humans/boss only)
   if (enemy.aiState === 'RELOAD') {
     enemy.reloadTimer -= dt;
     if (enemy.reloadTimer <= 0) {
@@ -166,7 +175,7 @@ export function stepEnemyAI(
   let moveSpeed = 0;
   let desiredX = enemy.targetX;
   let desiredZ = enemy.targetZ;
-  let facePlayer = false;
+  let faceTarget = false;
 
   switch (enemy.aiState) {
     case 'PATROL': {
@@ -174,13 +183,14 @@ export function stepEnemyAI(
         enemy.aiState = 'ENGAGE';
         enemy.stateTimer = 0;
         enemy.reactionTimer = arch.reactionLatencySec;
+        if (arch.kind === 'zombie') onSnarl(enemy);
         break;
       }
       const wp = arena.patrolWaypoints[enemy.waypointIndex];
       desiredX = wp.x;
       desiredZ = wp.z;
       moveSpeed = arch.patrolSpeed;
-      if (Math.hypot(desiredX - enemy.x, desiredZ - enemy.z) < 1.35) {
+      if (Math.hypot(desiredX - enemy.x, desiredZ - enemy.z) < 1.5) {
         enemy.waypointIndex = (enemy.waypointIndex + 1) % arena.patrolWaypoints.length;
       }
       break;
@@ -190,7 +200,8 @@ export function stepEnemyAI(
       if (enemy.seesPlayer) {
         enemy.aiState = 'ENGAGE';
         enemy.stateTimer = 0;
-        enemy.reactionTimer = arch.reactionLatencySec * 0.7;
+        enemy.reactionTimer = arch.reactionLatencySec * 0.65;
+        if (arch.kind === 'zombie') onSnarl(enemy);
         break;
       }
       if (enemy.lastKnownPlayerX !== null && enemy.lastKnownPlayerZ !== null) {
@@ -198,7 +209,7 @@ export function stepEnemyAI(
         desiredZ = enemy.lastKnownPlayerZ;
       }
       moveSpeed = arch.moveSpeed * 0.85;
-      if (Math.hypot(desiredX - enemy.x, desiredZ - enemy.z) < 1.8 || enemy.stateTimer > 6.5) {
+      if (Math.hypot(desiredX - enemy.x, desiredZ - enemy.z) < 2.0 || enemy.stateTimer > 6.5) {
         enemy.aiState = 'PATROL';
         enemy.stateTimer = 0;
       }
@@ -207,13 +218,13 @@ export function stepEnemyAI(
 
     case 'TAKE_COVER': {
       moveSpeed = arch.moveSpeed;
-      if (Math.hypot(enemy.targetX - enemy.x, enemy.targetZ - enemy.z) < 1.1 || enemy.stateTimer > 3.2) {
+      if (Math.hypot(enemy.targetX - enemy.x, enemy.targetZ - enemy.z) < 1.2 || enemy.stateTimer > 3.2) {
         if (enemy.ammoInMag <= 0) {
           enemy.aiState = 'RELOAD';
           enemy.reloadTimer = arch.reloadSeconds;
         } else {
           enemy.aiState = 'ENGAGE';
-          enemy.reactionTimer = arch.reactionLatencySec * 0.65;
+          enemy.reactionTimer = arch.reactionLatencySec * 0.6;
         }
         enemy.stateTimer = 0;
       }
@@ -221,7 +232,34 @@ export function stepEnemyAI(
     }
 
     case 'ENGAGE': {
-      facePlayer = true;
+      faceTarget = true;
+
+      // MELEE ZOMBIE BEHAVIOR: relentlessly rush & lunge swipe
+      if (arch.isMelee) {
+        desiredX = target.x;
+        desiredZ = target.z;
+        moveSpeed = distToTarget > arch.meleeRangeM * 0.8 ? arch.moveSpeed : arch.moveSpeed * 0.25;
+        if (enemy.reactionTimer > 0) {
+          enemy.reactionTimer = Math.max(0, enemy.reactionTimer - dt);
+        } else if (distToTarget <= arch.meleeRangeM && enemy.cooldownTimer <= 0) {
+          enemy.cooldownTimer = arch.burstCooldownSec;
+          enemy.attackSwingTimer = 0.42;
+          onSnarl(enemy);
+          const origin: Vec3 = { x: enemy.x, y: enemy.y + 1.2, z: enemy.z };
+          const dirX = dxT / (distToTarget || 1);
+          const dirZ = dzT / (distToTarget || 1);
+          onShotRequest({
+            enemy,
+            archetype: arch,
+            origin,
+            aimDir: { x: dirX, y: 0, z: dirZ },
+            isMelee: true,
+          });
+        }
+        break;
+      }
+
+      // RANGED HUMAN / BOSS BEHAVIOR
       if (!enemy.seesPlayer) {
         if (enemy.stateTimer > 1.8) {
           enemy.aiState = 'INVESTIGATE';
@@ -230,9 +268,8 @@ export function stepEnemyAI(
         break;
       }
 
-      // Retreat to cover on low HP or empty mag
       if (enemy.ammoInMag <= 0) {
-        const cover = pickBestCoverNode(enemy, player, arena, colliders);
+        const cover = arch.retreatHpRatio > 0 ? pickBestCoverNode(enemy, target, arena, colliders) : null;
         if (cover) {
           enemy.targetX = cover.x;
           enemy.targetZ = cover.z;
@@ -245,8 +282,8 @@ export function stepEnemyAI(
         break;
       }
 
-      if (enemy.hp / enemy.maxHp <= arch.retreatHpRatio && enemy.stateTimer > 1.6 && rng() < 0.35 * dt) {
-        const cover = pickBestCoverNode(enemy, player, arena, colliders);
+      if (arch.retreatHpRatio > 0 && enemy.hp / enemy.maxHp <= arch.retreatHpRatio && enemy.stateTimer > 1.6 && rng() < 0.35 * dt) {
+        const cover = pickBestCoverNode(enemy, target, arena, colliders);
         if (cover) {
           enemy.targetX = cover.x;
           enemy.targetZ = cover.z;
@@ -256,44 +293,39 @@ export function stepEnemyAI(
         }
       }
 
-      // Strafe / maintain preferred engagement range
-      if (distToPlayer > arch.preferredRangeMaxM) {
-        desiredX = player.x;
-        desiredZ = player.z;
+      if (distToTarget > arch.preferredRangeMaxM) {
+        desiredX = target.x;
+        desiredZ = target.z;
         moveSpeed = arch.moveSpeed * 0.72;
-      } else if (distToPlayer < arch.preferredRangeMinM) {
-        desiredX = enemy.x - (dxP / (distToPlayer || 1)) * 4;
-        desiredZ = enemy.z - (dzP / (distToPlayer || 1)) * 4;
+      } else if (distToTarget < arch.preferredRangeMinM) {
+        desiredX = enemy.x - (dxT / (distToTarget || 1)) * 4;
+        desiredZ = enemy.z - (dzT / (distToTarget || 1)) * 4;
         moveSpeed = arch.moveSpeed * 0.58;
       } else {
-        // Light tactical strafe perpendicular to player direction
         const side = enemy.id % 2 === 0 ? 1 : -1;
         const flip = Math.floor(enemy.stateTimer / 2.2) % 2 === 0 ? 1 : -1;
-        const nx = dxP / (distToPlayer || 1);
-        const nz = dzP / (distToPlayer || 1);
+        const nx = dxT / (distToTarget || 1);
+        const nz = dzT / (distToTarget || 1);
         desiredX = enemy.x + -nz * side * flip * 3;
         desiredZ = enemy.z + nx * side * flip * 3;
         moveSpeed = arch.moveSpeed * 0.42;
       }
 
-      // Fair reaction latency before firing first shot
       if (enemy.reactionTimer > 0) {
         enemy.reactionTimer = Math.max(0, enemy.reactionTimer - dt);
         break;
       }
 
-      // Burst firing cadence
       if (enemy.burstRemaining <= 0 && enemy.cooldownTimer <= 0) {
         enemy.burstRemaining = Math.min(arch.burstSize, enemy.ammoInMag);
       }
 
       if (enemy.burstRemaining > 0 && enemy.shotTimer <= 0 && enemy.ammoInMag > 0) {
         const origin: Vec3 = { x: enemy.x, y: enemy.y + arch.eyeHeight * 0.9, z: enemy.z };
-        const targetY =
-          player.y + (player.crouching ? arena.player.crouchEyeHeight * 0.78 : arena.player.standEyeHeight * 0.78);
-        const toX = player.x - origin.x;
+        const targetY = target.y + target.eyeHeight * 0.78;
+        const toX = target.x - origin.x;
         const toY = targetY - origin.y;
-        const toZ = player.z - origin.z;
+        const toZ = target.z - origin.z;
         const len = Math.hypot(toX, toY, toZ) || 1;
         const spreadRad = (arch.spreadDeg * Math.PI) / 180;
         const sx = (rng() - 0.5) * 2 * spreadRad;
@@ -317,6 +349,7 @@ export function stepEnemyAI(
           archetype: arch,
           origin,
           aimDir: { x: dx / nLen, y: dy / nLen, z: dz / nLen },
+          isMelee: false,
         });
       }
       break;
@@ -326,17 +359,16 @@ export function stepEnemyAI(
       return;
   }
 
-  // Apply facing turn smoothing
-  const desiredYaw = facePlayer
-    ? yawToward(enemy.x, enemy.z, player.x, player.z)
+  // Turn smoothing
+  const desiredYaw = faceTarget
+    ? yawToward(enemy.x, enemy.z, target.x, target.z)
     : Math.hypot(desiredX - enemy.x, desiredZ - enemy.z) > 0.1
       ? yawToward(enemy.x, enemy.z, desiredX, desiredZ)
       : enemy.yaw;
   const yawDiff = normalizeAngleRad(desiredYaw - enemy.yaw);
-  const maxTurn = 6.5 * dt;
+  const maxTurn = (arch.kind === 'zombie' ? 8.5 : 6.5) * dt;
   enemy.yaw += Math.max(-maxTurn, Math.min(maxTurn, yawDiff));
 
-  // Move with obstacle avoidance slide
   if (moveSpeed > 0.01) {
     const mdx = desiredX - enemy.x;
     const mdz = desiredZ - enemy.z;
@@ -355,13 +387,12 @@ export function stepEnemyAI(
         arena.halfDepthZ,
       );
       if (resolved.collided) {
-        // Simple tangential slide nudge to escape cover corners cleanly
         const tangentX = -mdz / mDist;
         const tangentZ = mdx / mDist;
         const alt = resolveCircleXZ(
-          resolved.x + tangentX * moveSpeed * dt * 0.65,
+          resolved.x + tangentX * moveSpeed * dt * 0.72,
           enemy.y,
-          resolved.z + tangentZ * moveSpeed * dt * 0.65,
+          resolved.z + tangentZ * moveSpeed * dt * 0.72,
           arch.radius,
           arch.height,
           colliders,
@@ -374,6 +405,7 @@ export function stepEnemyAI(
         enemy.x = resolved.x;
         enemy.z = resolved.z;
       }
+      enemy.walkPhase += dt * moveSpeed * (arch.kind === 'zombie' ? 2.4 : 2.1);
     }
   }
 }

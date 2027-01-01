@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.0-phase1] — 2027-01-01 (Phase 1 — Rail Outbreak Edition & Android APK)
+### Added
+- `MASTER_ENHANCEMENT_PROMPT.md` synthesizing user requirements and reference character/sound design principles.
+- Articulated human, operator, squad ally, and zombie rigs (`Prefabs/CharacterRig.ts`) with procedural expressive face textures, veins, fangs, glowing eyes, blood wounds, claw lunges, and operator emotes (`salute`, `victory`, `wave`).
+- Playable Operators (`AURA` with healing Pulse Aura ring & `BLITZ` with Overdrive speed/reload burst) + Main Menu `SQUAD 4` / `SOLO` and `DUSK` / `DAY` selectors.
+- 3 Detailed First-Person Weapons (`VX-14 Carbine` with holo sight & ejecting mag, `K-88 Breach` 7-pellet shotgun with pump recoil, `P9 Tactical` with slide blowback).
+- Backflip dodge (`FLIP` / `X`), Med/Revive kits with automatic **Self-Revive** (`MED` / `H`), pickups, blood splatter overlay, and drivable tactical SUV (`DRV` / `V`) with zombie ramming.
+- **Kestrel Rail District** (`Scenes/ArenaScene.ts`): railway track, sleepers, raised station platforms with tubular handrails & canopies, moving commuter train with horn, parked cars, skyline silhouettes, and circling patrol helicopter with spotlight beam & strobe.
+- Bus-architected audio engine (`Scripts/Audio/AudioCuePlayer.ts`): `Master`/`Music`/`SFX`/`Ambience` buses, ducking, synthesized driving tactical-horror theme music, layered weapon cracks, synced footsteps, reload rack, zombie snarls, kill/headshot chimes, low-HP heartbeat, train horn, rotor chop, SUV engine.
+- Offline Android WebView Gradle wrapper (`android/`) producing signed installable `VanguardRange-RailOutbreak-v1.0.0.apk`.
+- Automated Phase 1 Vitest suite (`14/14` passing).
+
+### Fixed (Visual Screenshot Review)
+- Aligned character rig rifle barrel along forearm axis so guns point forward horizontally instead of vertically.
+- Offset `NOVA` squad ally slightly ahead-left so 3rd-person emote camera stays unobstructed.
+
 ## [0.1.0] — 2027-01-01 (Phase 0 Vertical Slice)
 ### Added
 - Strict modular folder structure (`Art/`, `Audio/`, `Animations/`, `Prefabs/`, `Data/`, `Scenes/`, `Scripts/`, `Tests/`, `ThirdParty/`).

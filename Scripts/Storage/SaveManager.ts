@@ -1,10 +1,10 @@
 import controlsData from '../../Data/controls.json';
-import type { GraphicsPresetId, UserSettings } from '../Core/types';
+import type { AtmosphereId, CharacterId, GraphicsPresetId, UserSettings } from '../Core/types';
 
-export const SAVE_KEY = 'vanguard_range_save_v1';
-export const CURRENT_SAVE_VERSION = 1;
+export const SAVE_KEY = 'vanguard_range_save_v2';
+export const CURRENT_SAVE_VERSION = 2;
 
-export interface SaveDataV1 {
+export interface SaveDataV2 {
   schemaVersion: number;
   settings: UserSettings;
   bestTimeSec: number | null;
@@ -20,6 +20,8 @@ export interface StorageLike {
 }
 
 const VALID_PRESETS: ReadonlySet<GraphicsPresetId> = new Set(['low', 'medium', 'high']);
+const VALID_ATMO: ReadonlySet<AtmosphereId> = new Set(['day', 'dusk']);
+const VALID_CHARS: ReadonlySet<CharacterId> = new Set(['aura', 'blitz']);
 
 function clamp(val: unknown, min: number, max: number, fallback: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
@@ -37,13 +39,19 @@ export function createDefaultSettings(): UserSettings {
     autoAimAssistStrength: d.autoAimAssistStrength,
     hapticsEnabled: d.hapticsEnabled,
     masterVolume: d.masterVolume,
+    musicVolume: d.musicVolume,
     sfxVolume: d.sfxVolume,
+    ambienceVolume: d.ambienceVolume,
     muted: d.muted,
     graphicsPreset: d.graphicsPreset as GraphicsPresetId,
+    bloodEffects: d.bloodEffects,
+    atmosphere: d.atmosphere as AtmosphereId,
+    squadMode: d.squadMode,
+    selectedCharacter: d.selectedCharacter as CharacterId,
   };
 }
 
-export function createDefaultSave(defaultPreset?: GraphicsPresetId): SaveDataV1 {
+export function createDefaultSave(defaultPreset?: GraphicsPresetId): SaveDataV2 {
   const settings = createDefaultSettings();
   if (defaultPreset && VALID_PRESETS.has(defaultPreset)) {
     settings.graphicsPreset = defaultPreset;
@@ -58,7 +66,7 @@ export function createDefaultSave(defaultPreset?: GraphicsPresetId): SaveDataV1 
   };
 }
 
-export function sanitizeSave(raw: unknown, fallbackPreset?: GraphicsPresetId): SaveDataV1 {
+export function sanitizeSave(raw: unknown, fallbackPreset?: GraphicsPresetId): SaveDataV2 {
   const base = createDefaultSave(fallbackPreset);
   if (!raw || typeof raw !== 'object') return base;
 
@@ -69,55 +77,29 @@ export function sanitizeSave(raw: unknown, fallbackPreset?: GraphicsPresetId): S
   const ranges = controlsData.ranges;
 
   const presetCandidate = s.graphicsPreset as GraphicsPresetId;
-  const graphicsPreset = VALID_PRESETS.has(presetCandidate)
-    ? presetCandidate
-    : base.settings.graphicsPreset;
+  const atmoCandidate = s.atmosphere as AtmosphereId;
+  const charCandidate = s.selectedCharacter as CharacterId;
 
   return {
     schemaVersion: CURRENT_SAVE_VERSION,
     settings: {
-      lookSensitivity: clamp(
-        s.lookSensitivity,
-        ranges.lookSensitivity.min,
-        ranges.lookSensitivity.max,
-        base.settings.lookSensitivity,
-      ),
-      adsSensitivityRatio: clamp(
-        s.adsSensitivityRatio,
-        ranges.adsSensitivityRatio.min,
-        ranges.adsSensitivityRatio.max,
-        base.settings.adsSensitivityRatio,
-      ),
+      lookSensitivity: clamp(s.lookSensitivity, ranges.lookSensitivity.min, ranges.lookSensitivity.max, base.settings.lookSensitivity),
+      adsSensitivityRatio: clamp(s.adsSensitivityRatio, ranges.adsSensitivityRatio.min, ranges.adsSensitivityRatio.max, base.settings.adsSensitivityRatio),
       invertY: typeof s.invertY === 'boolean' ? s.invertY : base.settings.invertY,
-      buttonScale: clamp(
-        s.buttonScale,
-        ranges.buttonScale.min,
-        ranges.buttonScale.max,
-        base.settings.buttonScale,
-      ),
+      buttonScale: clamp(s.buttonScale, ranges.buttonScale.min, ranges.buttonScale.max, base.settings.buttonScale),
       leftHanded: typeof s.leftHanded === 'boolean' ? s.leftHanded : base.settings.leftHanded,
-      autoAimAssistStrength: clamp(
-        s.autoAimAssistStrength,
-        ranges.autoAimAssistStrength.min,
-        ranges.autoAimAssistStrength.max,
-        base.settings.autoAimAssistStrength,
-      ),
-      hapticsEnabled:
-        typeof s.hapticsEnabled === 'boolean' ? s.hapticsEnabled : base.settings.hapticsEnabled,
-      masterVolume: clamp(
-        s.masterVolume,
-        ranges.masterVolume.min,
-        ranges.masterVolume.max,
-        base.settings.masterVolume,
-      ),
-      sfxVolume: clamp(
-        s.sfxVolume,
-        ranges.sfxVolume.min,
-        ranges.sfxVolume.max,
-        base.settings.sfxVolume,
-      ),
+      autoAimAssistStrength: clamp(s.autoAimAssistStrength, ranges.autoAimAssistStrength.min, ranges.autoAimAssistStrength.max, base.settings.autoAimAssistStrength),
+      hapticsEnabled: typeof s.hapticsEnabled === 'boolean' ? s.hapticsEnabled : base.settings.hapticsEnabled,
+      masterVolume: clamp(s.masterVolume, ranges.masterVolume.min, ranges.masterVolume.max, base.settings.masterVolume),
+      musicVolume: clamp(s.musicVolume, ranges.musicVolume.min, ranges.musicVolume.max, base.settings.musicVolume),
+      sfxVolume: clamp(s.sfxVolume, ranges.sfxVolume.min, ranges.sfxVolume.max, base.settings.sfxVolume),
+      ambienceVolume: clamp(s.ambienceVolume, ranges.ambienceVolume.min, ranges.ambienceVolume.max, base.settings.ambienceVolume),
       muted: typeof s.muted === 'boolean' ? s.muted : base.settings.muted,
-      graphicsPreset,
+      graphicsPreset: VALID_PRESETS.has(presetCandidate) ? presetCandidate : base.settings.graphicsPreset,
+      bloodEffects: typeof s.bloodEffects === 'boolean' ? s.bloodEffects : base.settings.bloodEffects,
+      atmosphere: VALID_ATMO.has(atmoCandidate) ? atmoCandidate : base.settings.atmosphere,
+      squadMode: typeof s.squadMode === 'boolean' ? s.squadMode : base.settings.squadMode,
+      selectedCharacter: VALID_CHARS.has(charCandidate) ? charCandidate : base.settings.selectedCharacter,
     },
     bestTimeSec:
       typeof obj.bestTimeSec === 'number' && Number.isFinite(obj.bestTimeSec) && obj.bestTimeSec > 0
@@ -131,14 +113,13 @@ export function sanitizeSave(raw: unknown, fallbackPreset?: GraphicsPresetId): S
       typeof obj.totalKills === 'number' && Number.isFinite(obj.totalKills) && obj.totalKills >= 0
         ? Math.floor(obj.totalKills)
         : 0,
-    onboardingDismissed:
-      typeof obj.onboardingDismissed === 'boolean' ? obj.onboardingDismissed : false,
+    onboardingDismissed: typeof obj.onboardingDismissed === 'boolean' ? obj.onboardingDismissed : false,
   };
 }
 
 export class SaveManager {
   private readonly storage: StorageLike | null;
-  private data: SaveDataV1;
+  private data: SaveDataV2;
   private recoveredFromCorruption = false;
 
   constructor(storage?: StorageLike | null, fallbackPreset?: GraphicsPresetId) {
@@ -158,7 +139,7 @@ export class SaveManager {
     return this.recoveredFromCorruption;
   }
 
-  getData(): SaveDataV1 {
+  getData(): SaveDataV2 {
     return this.data;
   }
 
@@ -166,10 +147,10 @@ export class SaveManager {
     return this.data.settings;
   }
 
-  private load(fallbackPreset?: GraphicsPresetId): SaveDataV1 {
+  private load(fallbackPreset?: GraphicsPresetId): SaveDataV2 {
     if (!this.storage) return createDefaultSave(fallbackPreset);
     try {
-      const raw = this.storage.getItem(SAVE_KEY);
+      const raw = this.storage.getItem(SAVE_KEY) ?? this.storage.getItem('vanguard_range_save_v1');
       if (!raw) return createDefaultSave(fallbackPreset);
       const parsed = JSON.parse(raw) as unknown;
       return sanitizeSave(parsed, fallbackPreset);
@@ -181,7 +162,7 @@ export class SaveManager {
     }
   }
 
-  private persist(next: SaveDataV1): boolean {
+  private persist(next: SaveDataV2): boolean {
     this.data = next;
     if (!this.storage) return false;
     try {
@@ -192,7 +173,7 @@ export class SaveManager {
     }
   }
 
-  updateSettings(partial: Partial<UserSettings>): SaveDataV1 {
+  updateSettings(partial: Partial<UserSettings>): SaveDataV2 {
     const next = sanitizeSave({
       ...this.data,
       settings: {
@@ -204,12 +185,9 @@ export class SaveManager {
     return next;
   }
 
-  recordVictory(elapsedSec: number, kills: number): SaveDataV1 {
-    const best =
-      this.data.bestTimeSec === null
-        ? elapsedSec
-        : Math.min(this.data.bestTimeSec, elapsedSec);
-    const next: SaveDataV1 = {
+  recordVictory(elapsedSec: number, kills: number): SaveDataV2 {
+    const best = this.data.bestTimeSec === null ? elapsedSec : Math.min(this.data.bestTimeSec, elapsedSec);
+    const next: SaveDataV2 = {
       ...this.data,
       bestTimeSec: Math.round(best * 100) / 100,
       totalVictories: this.data.totalVictories + 1,
@@ -219,8 +197,8 @@ export class SaveManager {
     return next;
   }
 
-  recordDefeatKills(kills: number): SaveDataV1 {
-    const next: SaveDataV1 = {
+  recordDefeatKills(kills: number): SaveDataV2 {
+    const next: SaveDataV2 = {
       ...this.data,
       totalKills: this.data.totalKills + kills,
     };

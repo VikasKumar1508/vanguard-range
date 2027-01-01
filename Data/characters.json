@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 2,
+  "defaultCharacterId": "aura",
+  "characters": {
+    "aura": {
+      "id": "aura",
+      "displayName": "AURA",
+      "role": "Pulse Support",
+      "skillName": "Pulse Aura",
+      "skillDesc": "Golden soundwave heals 35 HP & boosts speed +28% for 6s.",
+      "skillDurationSec": 6.0,
+      "skillCooldownSec": 18.0,
+      "healPerSec": 6.0,
+      "speedBoost": 1.28,
+      "reloadBoost": 1.15,
+      "recoilFactor": 0.9,
+      "armorColor": "#0f766e",
+      "accentColor": "#f59e0b",
+      "skinColor": "#c98858",
+      "hairColor": "#1e1b18",
+      "auraColor": "#fbbf24"
+    },
+    "blitz": {
+      "id": "blitz",
+      "displayName": "BLITZ",
+      "role": "Kinetic Recon",
+      "skillName": "Overdrive",
+      "skillDesc": "Sprint +42%, faster reload, low recoil for 5s.",
+      "skillDurationSec": 5.0,
+      "skillCooldownSec": 16.0,
+      "healPerSec": 1.5,
+      "speedBoost": 1.42,
+      "reloadBoost": 1.65,
+      "recoilFactor": 0.55,
+      "armorColor": "#1d4ed8",
+      "accentColor": "#38bdf8",
+      "skinColor": "#d9a278",
+      "hairColor": "#27272a",
+      "auraColor": "#38bdf8"
+    }
+  }
+}

@@ -1,9 +1,5 @@
 import type { InputFrame, UserSettings } from '../Core/types';
 
-/**
- * Pure multi-touch pointer tracker tested directly in Vitest without DOM dependencies.
- * Guarantees independent pointer IDs for move joystick, camera look pad, and action buttons.
- */
 export class MultiTouchTracker {
   movePointerId: number | null = null;
   moveOriginX = 0;
@@ -25,6 +21,11 @@ export class MultiTouchTracker {
   pendingJump = false;
   pendingSwitchWeapon = false;
   pendingFirePress = false;
+  pendingSkill = false;
+  pendingFlip = false;
+  pendingEmote = false;
+  pendingMedkit = false;
+  pendingVehicle = false;
 
   startMove(pointerId: number, x: number, y: number): boolean {
     if (this.movePointerId !== null) return false;
@@ -53,7 +54,7 @@ export class MultiTouchTracker {
       this.moveZ = 0;
     } else {
       this.moveX = ox / maxR;
-      this.moveZ = -oy / maxR; // Up on screen = forward (+moveZ)
+      this.moveZ = -oy / maxR;
     }
     return { nx: ox, ny: oy };
   }
@@ -110,6 +111,11 @@ export class MultiTouchTracker {
     this.pendingJump = false;
     this.pendingSwitchWeapon = false;
     this.pendingFirePress = false;
+    this.pendingSkill = false;
+    this.pendingFlip = false;
+    this.pendingEmote = false;
+    this.pendingMedkit = false;
+    this.pendingVehicle = false;
   }
 }
 
@@ -123,6 +129,11 @@ export interface InputBindings {
   jumpBtn: HTMLElement;
   crouchBtn: HTMLElement;
   swapBtn: HTMLElement;
+  skillBtn: HTMLElement;
+  flipBtn: HTMLElement;
+  emoteBtn: HTMLElement;
+  medBtn: HTMLElement;
+  vehicleBtn: HTMLElement;
   canvas: HTMLCanvasElement;
 }
 
@@ -153,9 +164,7 @@ export class InputSystem {
   setActive(active: boolean): void {
     if (this.active === active) return;
     this.active = active;
-    if (!active) {
-      this.reset();
-    }
+    if (!active) this.reset();
   }
 
   setAdsState(ads: boolean): void {
@@ -187,7 +196,6 @@ export class InputSystem {
   private attach(): void {
     const b = this.bindings;
 
-    // Virtual joystick (multi-touch pointerId isolated)
     this.addDomListener(b.joystickZone, 'pointerdown', (e) => {
       e.preventDefault();
       b.joystickZone.setPointerCapture?.(e.pointerId);
@@ -209,7 +217,6 @@ export class InputSystem {
     this.addDomListener(b.joystickZone, 'pointerup', endJoy);
     this.addDomListener(b.joystickZone, 'pointercancel', endJoy);
 
-    // Right-side look pad (simultaneous with joystick + buttons)
     this.addDomListener(b.lookZone, 'pointerdown', (e) => {
       e.preventDefault();
       if (e.pointerType === 'mouse') {
@@ -245,7 +252,6 @@ export class InputSystem {
     this.addDomListener(b.lookZone, 'pointerup', endLook);
     this.addDomListener(b.lookZone, 'pointercancel', endLook);
 
-    // Fire button (supports drag-aim while holding fire!)
     this.addDomListener(b.fireBtn, 'pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -263,14 +269,11 @@ export class InputSystem {
     const endFire = (e: PointerEvent): void => {
       this.tracker.firePointers.delete(e.pointerId);
       this.tracker.endLook(e.pointerId);
-      if (this.tracker.firePointers.size === 0) {
-        b.fireBtn.classList.remove('is-active');
-      }
+      if (this.tracker.firePointers.size === 0) b.fireBtn.classList.remove('is-active');
     };
     this.addDomListener(b.fireBtn, 'pointerup', endFire);
     this.addDomListener(b.fireBtn, 'pointercancel', endFire);
 
-    // ADS button (hold)
     this.addDomListener(b.adsBtn, 'pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -280,51 +283,48 @@ export class InputSystem {
     });
     const endAds = (e: PointerEvent): void => {
       this.tracker.adsPointers.delete(e.pointerId);
-      if (this.tracker.adsPointers.size === 0) {
-        b.adsBtn.classList.remove('is-active');
-      }
+      if (this.tracker.adsPointers.size === 0) b.adsBtn.classList.remove('is-active');
     };
     this.addDomListener(b.adsBtn, 'pointerup', endAds);
     this.addDomListener(b.adsBtn, 'pointercancel', endAds);
 
-    // Instant action buttons
-    this.addDomListener(b.reloadBtn, 'pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.tracker.pendingReload = true;
-    });
-    this.addDomListener(b.jumpBtn, 'pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.tracker.pendingJump = true;
-    });
-    this.addDomListener(b.crouchBtn, 'pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    const bindTap = (el: HTMLElement, fn: () => void): void => {
+      this.addDomListener(el, 'pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fn();
+      });
+    };
+
+    bindTap(b.reloadBtn, () => { this.tracker.pendingReload = true; });
+    bindTap(b.jumpBtn, () => { this.tracker.pendingJump = true; });
+    bindTap(b.swapBtn, () => { this.tracker.pendingSwitchWeapon = true; });
+    bindTap(b.skillBtn, () => { this.tracker.pendingSkill = true; });
+    bindTap(b.flipBtn, () => { this.tracker.pendingFlip = true; });
+    bindTap(b.emoteBtn, () => { this.tracker.pendingEmote = true; });
+    bindTap(b.medBtn, () => { this.tracker.pendingMedkit = true; });
+    bindTap(b.vehicleBtn, () => { this.tracker.pendingVehicle = true; });
+    bindTap(b.crouchBtn, () => {
       this.tracker.crouchToggled = !this.tracker.crouchToggled;
       b.crouchBtn.classList.toggle('is-active', this.tracker.crouchToggled);
-    });
-    this.addDomListener(b.swapBtn, 'pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.tracker.pendingSwitchWeapon = true;
     });
 
     // Desktop keyboard & mouse fallback
     this.addDomListener(window, 'keydown', (e) => {
       if (!this.active) return;
       this.keys.add(e.code);
-      if (e.code === 'Space') {
-        e.preventDefault();
-        this.tracker.pendingJump = true;
-      } else if (e.code === 'KeyR') {
-        this.tracker.pendingReload = true;
-      } else if (e.code === 'KeyC') {
+      if (e.code === 'Space') { e.preventDefault(); this.tracker.pendingJump = true; }
+      else if (e.code === 'KeyR') this.tracker.pendingReload = true;
+      else if (e.code === 'KeyC') {
         this.tracker.crouchToggled = !this.tracker.crouchToggled;
         b.crouchBtn.classList.toggle('is-active', this.tracker.crouchToggled);
-      } else if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2') {
+      } else if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
         this.tracker.pendingSwitchWeapon = true;
-      }
+      } else if (e.code === 'KeyZ' || e.code === 'KeyU') this.tracker.pendingSkill = true;
+      else if (e.code === 'KeyX') this.tracker.pendingFlip = true;
+      else if (e.code === 'KeyG') this.tracker.pendingEmote = true;
+      else if (e.code === 'KeyH') this.tracker.pendingMedkit = true;
+      else if (e.code === 'KeyV') this.tracker.pendingVehicle = true;
     });
     this.addDomListener(window, 'keyup', (e) => {
       this.keys.delete(e.code);
@@ -332,9 +332,7 @@ export class InputSystem {
 
     this.addDomListener(b.canvas, 'mousedown', (e) => {
       if (!this.active) return;
-      if (document.pointerLockElement !== b.canvas) {
-        b.canvas.requestPointerLock?.();
-      }
+      if (document.pointerLockElement !== b.canvas) b.canvas.requestPointerLock?.();
       if (e.button === 0) {
         this.mouseFireHeld = true;
         this.tracker.pendingFirePress = true;
@@ -346,9 +344,7 @@ export class InputSystem {
       if (e.button === 0) this.mouseFireHeld = false;
       if (e.button === 2) this.mouseAdsHeld = false;
     });
-    this.addDomListener(b.canvas, 'contextmenu', (e) => {
-      e.preventDefault();
-    });
+    this.addDomListener(b.canvas, 'contextmenu', (e) => e.preventDefault());
     this.addDomListener(window, 'mousemove', (e) => {
       if (!this.active) return;
       if (document.pointerLockElement === b.canvas) {
@@ -357,7 +353,6 @@ export class InputSystem {
       }
     });
 
-    // Global safety reset on blur or resize (prevents stuck touch/keys)
     this.addDomListener(window, 'blur', () => this.reset());
     this.addDomListener(window, 'resize', () => {
       this.tracker.endMove(this.tracker.movePointerId ?? -999);
@@ -375,7 +370,6 @@ export class InputSystem {
     if (this.keys.has('KeyW')) moveZ += 1;
     if (this.keys.has('KeyS')) moveZ -= 1;
 
-    // Arrow key fallback for turning when pointer lock is unavailable
     let keyYaw = 0;
     let keyPitch = 0;
     if (this.keys.has('ArrowLeft')) keyYaw -= 26;
@@ -393,32 +387,37 @@ export class InputSystem {
     this.tracker.lookDeltaX = 0;
     this.tracker.lookDeltaY = 0;
 
-    const fireHeld = this.tracker.firePointers.size > 0 || this.mouseFireHeld || this.keys.has('KeyF');
-    const firePressed = this.tracker.pendingFirePress;
-    const adsHeld = this.tracker.adsPointers.size > 0 || this.mouseAdsHeld || this.keys.has('KeyE');
-    const reloadPressed = this.tracker.pendingReload;
-    const jumpPressed = this.tracker.pendingJump;
-    const switchWeaponPressed = this.tracker.pendingSwitchWeapon;
+    const frame: InputFrame = {
+      moveX: Math.max(-1, Math.min(1, moveX)),
+      moveZ: Math.max(-1, Math.min(1, moveZ)),
+      lookDeltaYaw,
+      lookDeltaPitch,
+      fireHeld: this.tracker.firePointers.size > 0 || this.mouseFireHeld || this.keys.has('KeyF'),
+      firePressed: this.tracker.pendingFirePress,
+      adsHeld: this.tracker.adsPointers.size > 0 || this.mouseAdsHeld || this.keys.has('KeyE'),
+      reloadPressed: this.tracker.pendingReload,
+      jumpPressed: this.tracker.pendingJump,
+      crouchHeld: this.tracker.crouchToggled || this.keys.has('ControlLeft'),
+      sprintHeld: this.keys.has('ShiftLeft') || moveZ > 0.85,
+      switchWeaponPressed: this.tracker.pendingSwitchWeapon,
+      skillPressed: this.tracker.pendingSkill,
+      flipPressed: this.tracker.pendingFlip,
+      emotePressed: this.tracker.pendingEmote,
+      medkitPressed: this.tracker.pendingMedkit,
+      vehicleTogglePressed: this.tracker.pendingVehicle,
+    };
 
     this.tracker.pendingFirePress = false;
     this.tracker.pendingReload = false;
     this.tracker.pendingJump = false;
     this.tracker.pendingSwitchWeapon = false;
+    this.tracker.pendingSkill = false;
+    this.tracker.pendingFlip = false;
+    this.tracker.pendingEmote = false;
+    this.tracker.pendingMedkit = false;
+    this.tracker.pendingVehicle = false;
 
-    return {
-      moveX: Math.max(-1, Math.min(1, moveX)),
-      moveZ: Math.max(-1, Math.min(1, moveZ)),
-      lookDeltaYaw,
-      lookDeltaPitch,
-      fireHeld,
-      firePressed,
-      adsHeld,
-      reloadPressed,
-      jumpPressed,
-      crouchHeld: this.tracker.crouchToggled || this.keys.has('ControlLeft'),
-      sprintHeld: this.keys.has('ShiftLeft') || moveZ > 0.88,
-      switchWeaponPressed,
-    };
+    return frame;
   }
 
   reset(): void {

@@ -30,11 +30,42 @@ export interface CoverDef {
   material: string;
 }
 
+export type CharacterId = 'aura' | 'blitz';
+export type AtmosphereId = 'day' | 'dusk';
+export type EmoteId = 'none' | 'salute' | 'victory' | 'wave';
+export type EnemyKind = 'human' | 'zombie' | 'boss';
+
+export interface CharacterDef {
+  id: CharacterId;
+  displayName: string;
+  role: string;
+  skillName: string;
+  skillDesc: string;
+  skillDurationSec: number;
+  skillCooldownSec: number;
+  healPerSec: number;
+  speedBoost: number;
+  reloadBoost: number;
+  recoilFactor: number;
+  armorColor: string;
+  accentColor: string;
+  skinColor: string;
+  hairColor: string;
+  auraColor: string;
+}
+
+export interface CharactersConfig {
+  schemaVersion: number;
+  defaultCharacterId: CharacterId;
+  characters: Record<CharacterId, CharacterDef>;
+}
+
 export interface WeaponDef {
   id: string;
   displayName: string;
   category: string;
   damage: number;
+  pellets: number;
   headshotMultiplier: number;
   fireRateRpm: number;
   magazineSize: number;
@@ -63,6 +94,8 @@ export interface WeaponsConfig {
 export interface EnemyArchetypeDef {
   id: string;
   displayName: string;
+  kind: EnemyKind;
+  isMelee: boolean;
   maxHp: number;
   moveSpeed: number;
   patrolSpeed: number;
@@ -74,6 +107,7 @@ export interface EnemyArchetypeDef {
   hearingRangeM: number;
   reactionLatencySec: number;
   damagePerShot: number;
+  meleeRangeM: number;
   burstSize: number;
   shotIntervalSec: number;
   burstCooldownSec: number;
@@ -85,10 +119,12 @@ export interface EnemyArchetypeDef {
   retreatHpRatio: number;
   colorHex: string;
   visorHex: string;
+  skinHex: string;
 }
 
 export interface WaveDef {
   wave: number;
+  label?: string;
   enemies: string[];
 }
 
@@ -107,6 +143,30 @@ export interface EnemiesConfig {
   waves: WaveDef[];
   archetypes: Record<string, EnemyArchetypeDef>;
   aiLod: AiLodConfig;
+}
+
+export interface RailLineConfig {
+  centerX: number;
+  halfWidth: number;
+  trainLength: number;
+  trainWidth: number;
+  trainHeight: number;
+  trainSpeed: number;
+  stationNorthZ: number;
+  stationSouthZ: number;
+}
+
+export interface VehicleConfig {
+  spawnX: number;
+  spawnZ: number;
+  spawnYawRad: number;
+  width: number;
+  length: number;
+  height: number;
+  maxSpeed: number;
+  reverseSpeed: number;
+  accel: number;
+  turnRate: number;
 }
 
 export interface PlayerConfig {
@@ -136,6 +196,8 @@ export interface ArenaConfig {
   halfDepthZ: number;
   wallHeight: number;
   wallThickness: number;
+  railLine: RailLineConfig;
+  vehicle: VehicleConfig;
   player: PlayerConfig;
   covers: CoverDef[];
   enemySpawns: Vec2[];
@@ -174,9 +236,15 @@ export interface UserSettings {
   autoAimAssistStrength: number;
   hapticsEnabled: boolean;
   masterVolume: number;
+  musicVolume: number;
   sfxVolume: number;
+  ambienceVolume: number;
   muted: boolean;
   graphicsPreset: GraphicsPresetId;
+  bloodEffects: boolean;
+  atmosphere: AtmosphereId;
+  squadMode: boolean;
+  selectedCharacter: CharacterId;
 }
 
 export type GameStateId =
@@ -210,6 +278,11 @@ export interface InputFrame {
   crouchHeld: boolean;
   sprintHeld: boolean;
   switchWeaponPressed: boolean;
+  skillPressed: boolean;
+  flipPressed: boolean;
+  emotePressed: boolean;
+  medkitPressed: boolean;
+  vehicleTogglePressed: boolean;
 }
 
 export interface PlayerState {
@@ -238,10 +311,26 @@ export interface PlayerState {
   reloadRemainingSec: number;
   reloadDurationSec: number;
   damageFlashTimer: number;
+  bloodOverlayIntensity: number;
   lastDamageSourceAngleRad: number | null;
   damageDirTimer: number;
   walkCyclePhase: number;
   moveMagnitude: number;
+  footstepAccum: number;
+  // Phase 1 action & skill fields
+  characterId: CharacterId;
+  skillActiveTimer: number;
+  skillCooldownTimer: number;
+  flipTimer: number;
+  flipDuration: number;
+  flipCooldownTimer: number;
+  emote: EmoteId;
+  emoteTimer: number;
+  medkits: number;
+  healChannelTimer: number;
+  healChannelDuration: number;
+  reviveGraceTimer: number;
+  inVehicle: boolean;
 }
 
 export interface EnemyEntity {
@@ -275,28 +364,87 @@ export interface EnemyEntity {
   deathTimer: number;
   muzzleFlashTimer: number;
   seesPlayer: boolean;
+  walkPhase: number;
+  attackSwingTimer: number;
+  bloodLevel: number;
+}
+
+export interface SquadAlly {
+  id: number;
+  callsign: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  fireCooldownSec: number;
+  walkPhase: number;
+  muzzleFlashTimer: number;
+  hitFlashTimer: number;
+  formationOffsetX: number;
+  formationOffsetZ: number;
+}
+
+export interface PickupEntity {
+  id: number;
+  kind: 'medkit' | 'ammo';
+  x: number;
+  z: number;
+  active: boolean;
+  bobPhase: number;
+}
+
+export interface TrainState {
+  z: number;
+  dir: 1 | -1;
+  speed: number;
+  stopTimer: number;
+  hornTriggered: boolean;
+}
+
+export interface VehicleState {
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  occupied: boolean;
+}
+
+export interface HelicopterState {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  angle: number;
+  rotorAngle: number;
 }
 
 export interface ShotEvent {
-  shooter: 'player' | 'enemy';
+  shooter: 'player' | 'enemy' | 'ally';
   shooterId: number;
+  weaponId?: string;
   origin: Vec3;
   end: Vec3;
-  hitType: 'none' | 'world' | 'enemy_body' | 'enemy_head' | 'player';
+  hitType: 'none' | 'world' | 'enemy_body' | 'enemy_head' | 'player' | 'ally';
   targetId: number | null;
   damage: number;
   hitNormal: Vec3 | null;
+  isZombieHit?: boolean;
 }
 
 export interface MatchStats {
   wave: number;
   totalWaves: number;
   kills: number;
+  zombieKills: number;
   shotsFired: number;
   shotsHit: number;
   headshots: number;
   damageDealt: number;
   damageTaken: number;
+  revivesUsed: number;
   elapsedSec: number;
   enemiesRemaining: number;
 }
@@ -306,8 +454,20 @@ export interface SimEvent {
     | 'SHOT'
     | 'ENEMY_KILLED'
     | 'PLAYER_DAMAGED'
+    | 'PLAYER_REVIVED'
+    | 'FOOTSTEP'
+    | 'ZOMBIE_SNARL'
     | 'RELOAD_START'
     | 'RELOAD_COMPLETE'
+    | 'SKILL_START'
+    | 'FLIP_START'
+    | 'EMOTE_START'
+    | 'MEDKIT_START'
+    | 'MEDKIT_COMPLETE'
+    | 'PICKUP'
+    | 'TRAIN_HORN'
+    | 'VEHICLE_ENTER'
+    | 'VEHICLE_EXIT'
     | 'WAVE_START'
     | 'WAVE_CLEAR'
     | 'VICTORY'

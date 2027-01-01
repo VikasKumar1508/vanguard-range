@@ -48,23 +48,34 @@ export class GameApp {
     this.viewport = viewport;
 
     const caps = detectDeviceCapabilities();
-    if (!caps.webglSupported) {
-      throw new Error('WebGL is not supported on this device/browser.');
-    }
+    if (!caps.webglSupported) throw new Error('WebGL is not supported on this device/browser.');
 
     this.save = new SaveManager(undefined, caps.recommendedPreset);
-    if (this.save.wasRecoveredFromCorruption()) {
-      logger.warn('SaveManager', 'Recovered from corrupted save file using defaults');
-    }
-
     const settings = this.save.getSettings();
     const preset = presetsConfig.presets[settings.graphicsPreset] ?? presetsConfig.presets.medium;
 
-    this.audio.configure(settings.masterVolume, settings.sfxVolume, settings.muted);
+    this.audio.configure(
+      settings.masterVolume,
+      settings.sfxVolume,
+      settings.muted,
+      settings.musicVolume,
+      settings.ambienceVolume,
+    );
 
     this.fsm.transition('LOADING');
-    this.sim = new GameSimulation(arenaConfig, weaponsConfig, enemiesConfig);
-    this.renderer = new SceneRenderer(viewport, arenaConfig, weaponsConfig, enemiesConfig, preset);
+    this.sim = new GameSimulation(arenaConfig, weaponsConfig, enemiesConfig, 20270101, {
+      squadMode: settings.squadMode,
+      characterId: settings.selectedCharacter,
+    });
+    this.renderer = new SceneRenderer(
+      viewport,
+      arenaConfig,
+      weaponsConfig,
+      enemiesConfig,
+      preset,
+      settings.atmosphere,
+    );
+    this.renderer.setBloodEffects(settings.bloodEffects);
 
     const getEl = <T extends HTMLElement>(id: string): T => {
       const el = document.getElementById(id);
@@ -83,6 +94,11 @@ export class GameApp {
         jumpBtn: getEl('btn-jump'),
         crouchBtn: getEl('btn-crouch'),
         swapBtn: getEl('btn-swap'),
+        skillBtn: getEl('btn-skill'),
+        flipBtn: getEl('btn-flip'),
+        emoteBtn: getEl('btn-emote'),
+        medBtn: getEl('btn-med'),
+        vehicleBtn: getEl('btn-vehicle'),
         canvas: this.renderer.renderer.domElement,
       },
       settings,
@@ -100,15 +116,11 @@ export class GameApp {
     this.hud.applySettingsToUI(settings);
 
     this.attachLifecycleListeners();
-    this.syncUiToState();
     this.fsm.transition('MENU');
     this.syncUiToState();
-
-    // Render idle arena preview frame on menu immediately
     this.renderer.renderFrame(this.sim, 1 / 60, 16.6);
     this.startLoop();
 
-    // Expose read-only diagnostic snapshot for automated verification
     (window as unknown as Record<string, unknown>).__VANGUARD_DEBUG__ = {
       getState: () => this.fsm.state,
       getStats: () => ({ ...this.sim.stats }),
@@ -116,20 +128,21 @@ export class GameApp {
         x: this.sim.player.x,
         y: this.sim.player.y,
         z: this.sim.player.z,
-        yaw: this.sim.player.yaw,
-        pitch: this.sim.player.pitch,
         hp: this.sim.player.hp,
+        medkits: this.sim.player.medkits,
+        character: this.sim.player.characterId,
         ammo: this.sim.player.ammoInMag[this.sim.player.activeWeaponId],
+        allies: this.sim.allies.length,
       }),
       getPerf: () => this.renderer.getPerformanceSnapshot(),
-      getPools: () => this.renderer.getPoolDiagnostics(),
       getErrorCount: () => logger.getErrorCount(),
     };
 
-    logger.info('GameApp', 'Phase 0 initialized', {
+    logger.info('GameApp', 'Phase 1 Rail Outbreak initialized', {
       preset: preset.id,
-      deviceMemoryGb: caps.deviceMemoryGb,
-      aspectRatio: Math.round(caps.aspectRatio * 100) / 100,
+      atmosphere: settings.atmosphere,
+      squadMode: settings.squadMode,
+      character: settings.selectedCharacter,
     });
   }
 
@@ -138,9 +151,7 @@ export class GameApp {
       this.renderer.resize(this.viewport.clientWidth, this.viewport.clientHeight);
     };
     const onVisibility = (): void => {
-      if (document.hidden && this.fsm.state === 'PLAYING') {
-        this.pauseMatch();
-      }
+      if (document.hidden && this.fsm.state === 'PLAYING') this.pauseMatch();
     };
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.code === 'Escape') {
@@ -165,11 +176,24 @@ export class GameApp {
   private handleSettingsChange(partial: Partial<UserSettings>): void {
     const updated = this.save.updateSettings(partial).settings;
     this.input.setSettings(updated);
-    this.audio.configure(updated.masterVolume, updated.sfxVolume, updated.muted);
+    this.audio.configure(
+      updated.masterVolume,
+      updated.sfxVolume,
+      updated.muted,
+      updated.musicVolume,
+      updated.ambienceVolume,
+    );
     this.hud.applySettingsToUI(updated);
+    this.renderer.setBloodEffects(updated.bloodEffects);
     if (partial.graphicsPreset) {
       const preset = presetsConfig.presets[updated.graphicsPreset];
       if (preset) this.renderer.applyPreset(preset);
+    }
+    if (partial.atmosphere) {
+      this.renderer.applyAtmosphere(updated.atmosphere);
+    }
+    if (partial.selectedCharacter !== undefined || partial.squadMode !== undefined) {
+      this.sim.setModeOptions(updated.squadMode, updated.selectedCharacter);
     }
   }
 
@@ -193,16 +217,18 @@ export class GameApp {
 
   startNewMatch(): void {
     this.audio.unlock();
+    const s = this.save.getSettings();
     this.renderer.resetEffects();
-    this.sim.reset(Date.now() & 0xfffffff);
+    this.sim.reset(Date.now() & 0xfffffff, {
+      squadMode: s.squadMode,
+      characterId: s.selectedCharacter,
+    });
     this.loop.reset();
     this.input.reset();
     this.input.setActive(true);
-    if (this.fsm.state !== 'PLAYING') {
-      this.fsm.transition('PLAYING');
-    }
+    if (this.fsm.state !== 'PLAYING') this.fsm.transition('PLAYING');
     this.syncUiToState();
-    this.hud.showBanner('WAVE 1 — ENGAGE', 1.8);
+    this.hud.showBanner('WAVE 1 — OUTBREAK CONTACT', 2.0);
   }
 
   pauseMatch(): void {
@@ -226,12 +252,9 @@ export class GameApp {
     document.exitPointerLock?.();
     this.input.setActive(false);
     this.renderer.resetEffects();
-    this.sim.reset();
-    if (this.fsm.state === 'ERROR') {
-      this.fsm.transition('MENU');
-    } else if (this.fsm.state !== 'MENU') {
-      this.fsm.transition('MENU');
-    }
+    const s = this.save.getSettings();
+    this.sim.reset(20270101, { squadMode: s.squadMode, characterId: s.selectedCharacter });
+    if (this.fsm.state !== 'MENU') this.fsm.transition('MENU');
     this.syncUiToState();
   }
 
@@ -242,7 +265,7 @@ export class GameApp {
         case 'SHOT': {
           const shot = ev.payload as ShotEvent;
           this.renderer.spawnShotVfx(shot);
-          this.audio.playShot(shot.shooter === 'player');
+          this.audio.playShot(shot.shooter, shot.weaponId);
           if (shot.shooter === 'player') {
             if (shot.hitType === 'enemy_head') {
               this.hud.triggerHitMarker('headshot');
@@ -256,24 +279,72 @@ export class GameApp {
           }
           break;
         }
-        case 'ENEMY_KILLED':
+        case 'ENEMY_KILLED': {
+          const p = ev.payload as { isZombie?: boolean };
           this.hud.triggerHitMarker('kill');
-          this.audio.playKill();
+          this.audio.playKill(Boolean(p?.isZombie));
           this.triggerHaptic(28);
           break;
+        }
         case 'PLAYER_DAMAGED':
           this.audio.playPlayerHurt();
           this.triggerHaptic(35);
           break;
+        case 'PLAYER_REVIVED':
+          this.audio.playMedkit();
+          this.hud.showBanner('SELF-REVIVE USED!', 2.0);
+          break;
+        case 'FOOTSTEP': {
+          const f = ev.payload as { sprinting: boolean; onPlatform: boolean };
+          this.audio.playFootstep(f.sprinting, f.onPlatform);
+          break;
+        }
+        case 'ZOMBIE_SNARL':
+          this.audio.playZombieSnarl();
+          break;
         case 'RELOAD_START':
           this.audio.playReload();
           break;
+        case 'SKILL_START': {
+          const sk = ev.payload as { skillName: string };
+          this.audio.playSkill();
+          this.hud.showBanner(`${sk.skillName.toUpperCase()} ACTIVE`, 1.4);
+          break;
+        }
+        case 'FLIP_START':
+          this.audio.playWhoosh();
+          break;
+        case 'EMOTE_START': {
+          const em = ev.payload as { emote: string };
+          this.hud.showBanner(`EMOTE: ${em.emote.toUpperCase()}`, 1.2);
+          break;
+        }
+        case 'MEDKIT_START':
+          this.hud.showBanner('APPLYING MEDKIT…', 1.2);
+          break;
+        case 'MEDKIT_COMPLETE':
+          this.audio.playMedkit();
+          this.hud.showBanner('+55 HP RESTORED', 1.2);
+          break;
+        case 'PICKUP': {
+          const pk = ev.payload as { kind: string };
+          this.audio.playMedkit();
+          this.hud.showBanner(pk.kind === 'medkit' ? '+1 MED / REVIVE KIT' : '+AMMO RESUPPLIED', 1.2);
+          break;
+        }
+        case 'TRAIN_HORN':
+          this.audio.playTrainHorn();
+          this.hud.showBanner('TRAIN APPROACHING RAIL LINE', 1.8);
+          break;
+        case 'VEHICLE_ENTER':
+          this.hud.showBanner('TACTICAL SUV — DRIVE', 1.3);
+          break;
         case 'WAVE_CLEAR':
-          this.hud.showBanner('WAVE CLEARED — REGROUP', 1.5);
+          this.hud.showBanner('WAVE CLEARED — RESUPPLY', 1.6);
           break;
         case 'WAVE_START': {
-          const w = (ev.payload as { wave: number }).wave;
-          if (w > 1) this.hud.showBanner(`WAVE ${w} — INCOMING`, 1.8);
+          const w = ev.payload as { wave: number; label?: string };
+          if (w.wave > 1) this.hud.showBanner(`WAVE ${w.wave} — ${w.label ?? 'INCOMING'}`, 2.0);
           break;
         }
         case 'VICTORY':
@@ -310,9 +381,8 @@ export class GameApp {
         this.input.setAdsState(this.sim.player.ads);
         const frameInput = this.input.sample();
 
-        // Optional subtle aim-assist magnetism when actively turning or firing on touch
         const assist = this.save.getSettings().autoAimAssistStrength;
-        if (assist > 0 && (frameInput.fireHeld || frameInput.adsHeld)) {
+        if (assist > 0 && (frameInput.fireHeld || frameInput.adsHeld) && !this.sim.player.inVehicle) {
           const target = this.sim.getAimAssistTargetOffset();
           if (target) {
             frameInput.lookDeltaYaw -= target.yawOffset * assist * rawDt * 4.5;
@@ -333,6 +403,11 @@ export class GameApp {
                 reloadPressed: false,
                 jumpPressed: false,
                 switchWeaponPressed: false,
+                skillPressed: false,
+                flipPressed: false,
+                emotePressed: false,
+                medkitPressed: false,
+                vehicleTogglePressed: false,
               };
           firstStep = false;
           const evs = this.sim.step(stepDt, stepInput);
@@ -340,14 +415,30 @@ export class GameApp {
         });
 
         this.handleSimEvents(collectedEvents);
+        this.audio.updateAmbience(
+          rawDt,
+          this.sim.player.hp / this.sim.player.maxHp,
+          this.sim.player.inVehicle,
+          this.sim.vehicle.speed,
+        );
         this.renderer.renderFrame(this.sim, rawDt, rawMs);
-        this.hud.update(this.sim, rawDt, this.renderer.getPerformanceSnapshot());
+        this.hud.update(
+          this.sim,
+          rawDt,
+          this.renderer.getPerformanceSnapshot(),
+          this.save.getSettings().bloodEffects,
+        );
       } else if (this.fsm.state === 'MENU') {
-        // Gentle orbital menu camera preview over proving ground
-        const t = now * 0.00018;
-        this.renderer.camera.position.set(Math.sin(t) * 18, 9.5, Math.cos(t) * 18);
-        this.renderer.camera.lookAt(0, 1.4, -4);
-        this.renderer.renderer.render(this.renderer.scene, this.renderer.camera);
+        // Cinematic orbital showcase of Kestrel Rail District with moving train & circling helicopter
+        const t = now * 0.00016;
+        this.sim.train.z = Math.sin(now * 0.00028) * 24;
+        this.sim.helicopter.angle = now * 0.00025;
+        this.sim.helicopter.x = Math.cos(this.sim.helicopter.angle) * 25;
+        this.sim.helicopter.z = Math.sin(this.sim.helicopter.angle) * 25;
+        this.sim.helicopter.rotorAngle += rawDt * 24;
+        this.renderer.camera.position.set(Math.sin(t) * 28, 13.5, Math.cos(t) * 28);
+        this.renderer.camera.lookAt(0, 1.8, -2);
+        this.renderer.renderFrame(this.sim, rawDt, rawMs);
       }
     };
     this.rafId = requestAnimationFrame(tick);

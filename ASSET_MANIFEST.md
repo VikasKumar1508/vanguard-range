@@ -1,19 +1,13 @@
-# Asset Manifest — Vanguard Range (Phase 0)
+# Asset Manifest — Vanguard Range: Rail Outbreak (Phase 1)
 
 > [!IMPORTANT]
-> All visual and audio assets in Phase 0 are **original temporary procedural development assets** created inside code. None are final production assets, and zero third-party/copyrighted assets from PUBG, Free Fire, or other games are used.
+> All Phase 1 visual and audio assets are **original procedural/synthesized assets** created cleanly inside this repository. Zero copyrighted Free Fire, PUBG, or GTA VI assets are used, and the reference video-reel pack's internal script lock is respected (none of its proprietary scripts are bundled).
 
-| Path / Generator | Type | Format / Res | Polycount / Budget | Status | Source / License |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `Scripts/Rendering/TextureFactory.ts` (`floor`) | Procedural Albedo Texture | Canvas 256/512px (Mipmaps ON) | N/A | Temporary Dev Asset | Original / Project MIT |
-| `Scripts/Rendering/TextureFactory.ts` (`concrete`, `concreteHazard`, `steel`, `crate`, `wall`) | Procedural Albedo Textures | Canvas 256/512px (Mipmaps ON) | N/A | Temporary Dev Asset | Original / Project MIT |
-| `Scripts/Rendering/TextureFactory.ts` (`contactShadow`) | Blob Shadow Texture | Canvas 128px radial alpha | 2 tris/enemy | Temporary Dev Asset | Original / Project MIT |
-| `Prefabs/EnemyPrefab.ts` | Humanoid Bot Rig | 9 shared BoxGeometry parts + 2 PlaneGeometry | ~112 tris/enemy | Temporary Dev Asset | Original / Project MIT |
-| `Prefabs/WeaponViewPrefab.ts` | First-Person Carbine & Sidearm | Shared BoxGeometry parts | ~120 tris | Temporary Dev Asset | Original / Project MIT |
-| `Scenes/ArenaScene.ts` | Kestrel Proving Ground | Data-driven Boxes/Planes (`Data/arena.json`) | ~260 tris | Temporary Dev Asset | Original / Project MIT |
-| `Scripts/Audio/AudioCuePlayer.ts` | Minimal Combat SFX Cues | Runtime Web Audio oscillators | Zero download | Temporary Dev Asset | Original / Project MIT |
-
-## Missing / Deferred Assets (Phase 1–2)
-- Skinned humanoid `.glb` rigs with skeletal locomotion/ADS/reload/hit-react animations (`NOT_IMPLEMENTED`).
-- Baked ASTC/ETC2 PBR textures (normal/ORM maps) (`NOT_IMPLEMENTED`).
-- Authored spatial weapon/foley/ambience `.ogg`/`.m4a` audio stems (`NOT_IMPLEMENTED`).
+| Path / Generator | Type | Format / Res | Status | Source / License |
+| :--- | :--- | :--- | :--- | :--- |
+| `Prefabs/CharacterRig.ts` | Articulated Human, Operator, Ally & Zombie Rigs + Canvas Face Expressions & Blood Overlays | Procedural 3D joints + 256px cached face textures | Phase 1 Procedural Dev Asset | Original / Project MIT |
+| `Prefabs/WeaponViewPrefab.ts` | VX-14 Carbine, K-88 Shotgun, P9 Tactical (rail, optic, ejecting mag, pump, blowback) | Shared BoxGeometry PBR | Phase 1 Procedural Dev Asset | Original / Project MIT |
+| `Scenes/ArenaScene.ts` | Kestrel Rail District (rails, sleepers, handrails, train, canopies, SUV, parked cars, helicopter, skyline) | Data-driven 3D geometry | Phase 1 Procedural Dev Asset | Original / Project MIT |
+| `Scripts/Rendering/TextureFactory.ts` | Asphalt, ballast, hazard concrete, containers, steel, crate, contact shadow | Canvas 256/512px (Mipmaps ON) | Phase 1 Procedural Dev Asset | Original / Project MIT |
+| `Scripts/Audio/AudioCuePlayer.ts` | Bus-architected audio engine + driving theme music sequencer + combat/world SFX | Web Audio synthesis | Phase 1 Procedural Dev Asset | Original / Project MIT |
+| `android/` | Pure Android WebView APK launcher + adaptive SVG icon | Android API 35 Gradle | Phase 1 Build Wrapper | Original / Project MIT |
