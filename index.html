@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1e293b" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f172a'/%3E%3Cpath d='M16 5l9 22h-4l-5-13-5 13H7l9-22z' fill='%23f59e0b'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="Vanguard Range — Mobile-first 3D tactical arena shooter vertical slice built with Three.js and TypeScript."
+    />
+    <title>Vanguard Range — Tactical Mobile Arena</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main id="game-shell" aria-label="Vanguard Range Game Viewport">
+      <div id="game-viewport"></div>
+
+      <!-- Portrait warning overlay for mobile orientation resilience -->
+      <div id="portrait-guard" role="alert">
+        <div class="portrait-card">
+          <div class="portrait-icon">↻</div>
+          <h2>Rotate to Landscape</h2>
+          <p>Vanguard Range is engineered for 16:9 to 21:9 landscape play.</p>
+        </div>
+      </div>
+
+      <!-- Loading Screen -->
+      <section id="loading-screen" class="screen-overlay">
+        <div class="loading-box">
+          <div class="eyebrow">KESTREL PROVING GROUND</div>
+          <h1>VANGUARD RANGE</h1>
+          <div class="loading-bar"><span class="loading-bar-fill"></span></div>
+          <p>Initializing arena, textures &amp; shaders…</p>
+        </div>
+      </section>
+
+      <!-- Main Menu -->
+      <section id="menu-screen" class="screen-overlay is-hidden">
+        <div class="menu-panel">
+          <div class="eyebrow">PHASE 0 VERTICAL SLICE · OFFLINE</div>
+          <h1>VANGUARD RANGE</h1>
+          <p class="menu-desc">
+            Clear two tactical AI waves across the proving ground. Full multi-touch HUD and desktop
+            keyboard/mouse controls supported.
+          </p>
+          <div class="menu-stats">
+            <div class="stat-chip">
+              <span class="stat-label">BEST TIME</span>
+              <strong id="menu-best-time">--</strong>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-label">TOTAL ELIMINATIONS</span>
+              <strong id="menu-total-kills">0</strong>
+            </div>
+          </div>
+          <div class="menu-actions">
+            <button id="btn-play" class="btn btn-primary" type="button">DEPLOY</button>
+            <button id="btn-menu-settings" class="btn btn-secondary" type="button">SETTINGS</button>
+          </div>
+          <p class="control-hint">
+            Mobile: Left stick Move · Right pad Aim · Buttons Fire / ADS / Reload · Desktop: WASD · Click Lock · R Reload · C Crouch · Q Swap
+          </p>
+        </div>
+      </section>
+
+      <!-- Active Gameplay HUD -->
+      <section id="hud-layer" class="is-hidden" aria-label="Game HUD">
+        <div id="damage-vignette"></div>
+        <div id="damage-arc"></div>
+
+        <!-- Look pad behind interactive buttons -->
+        <div id="look-zone" aria-label="Camera Look Area"></div>
+
+        <!-- Top HUD Bar (safe-area inset aware) -->
+        <header class="hud-top">
+          <div class="hud-top-left">
+            <canvas id="radar-canvas" width="96" height="96" aria-label="Tactical Radar"></canvas>
+            <div class="status-cluster">
+              <div class="bar-row">
+                <span class="bar-label">HP</span>
+                <div class="bar-track"><div id="hp-bar-fill" class="bar-fill is-hp"></div></div>
+                <strong id="hp-value">100</strong>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">AR</span>
+                <div class="bar-track"><div id="armor-bar-fill" class="bar-fill is-armor"></div></div>
+                <strong id="armor-value">50</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-top-center">
+            <div class="match-pill">
+              <span id="wave-label">WAVE 1/2</span>
+              <span class="divider">•</span>
+              <span id="enemies-label">3 HOSTILES</span>
+              <span class="divider">•</span>
+              <span id="timer-label">00:00</span>
+            </div>
+            <div id="event-banner" class="event-banner"></div>
+          </div>
+
+          <div class="hud-top-right">
+            <span id="perf-badge" class="perf-badge">60 FPS</span>
+            <button id="btn-pause" class="hud-icon-btn" type="button" aria-label="Pause Game">❚❚</button>
+          </div>
+        </header>
+
+        <!-- Center Reticle & Hit Marker -->
+        <div id="crosshair" aria-hidden="true">
+          <span class="xh-tick xh-top"></span>
+          <span class="xh-tick xh-bottom"></span>
+          <span class="xh-tick xh-left"></span>
+          <span class="xh-tick xh-right"></span>
+          <span class="xh-dot"></span>
+        </div>
+        <div id="hit-marker" aria-hidden="true"></div>
+        <div id="reload-indicator" class="reload-indicator is-hidden">
+          <span>RELOADING</span>
+          <div class="reload-track"><div id="reload-fill"></div></div>
+        </div>
+
+        <!-- Bottom Ammo Readout -->
+        <div class="ammo-readout">
+          <span id="weapon-name" class="weapon-name">VX-14 Carbine</span>
+          <div class="ammo-numbers">
+            <strong id="ammo-current">28</strong>
+            <span id="ammo-reserve">/ 112</span>
+          </div>
+        </div>
+
+        <!-- Onboarding Card (dismissible) -->
+        <div id="onboarding-card" class="onboarding-card is-hidden">
+          <span>Drag left thumb to move · right side to aim · tap FIRE / ADS / R</span>
+          <button id="btn-dismiss-onboarding" class="btn-link" type="button">GOT IT</button>
+        </div>
+
+        <!-- Multi-touch Thumb-Zone Controls -->
+        <div id="touch-controls">
+          <div id="joystick-zone" aria-label="Move Joystick">
+            <div class="joystick-ring">
+              <div id="joystick-knob"></div>
+            </div>
+          </div>
+
+          <div class="action-cluster">
+            <button id="btn-fire" class="touch-btn is-fire" type="button">FIRE</button>
+            <button id="btn-ads" class="touch-btn is-ads" type="button">ADS</button>
+            <button id="btn-reload" class="touch-btn is-small is-reload" type="button">R</button>
+            <button id="btn-jump" class="touch-btn is-small is-jump" type="button">JMP</button>
+            <button id="btn-crouch" class="touch-btn is-small is-crouch" type="button">CRH</button>
+            <button id="btn-swap" class="touch-btn is-small is-swap" type="button">SWP</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Menu -->
+      <section id="pause-screen" class="screen-overlay is-hidden">
+        <div class="dialog-card">
+          <div class="eyebrow">SIMULATION PAUSED</div>
+          <h2>PAUSED</h2>
+          <div class="dialog-actions">
+            <button id="btn-resume" class="btn btn-primary" type="button">RESUME</button>
+            <button id="btn-pause-settings" class="btn btn-secondary" type="button">SETTINGS</button>
+            <button id="btn-pause-restart" class="btn btn-secondary" type="button">RESTART</button>
+            <button id="btn-pause-menu" class="btn btn-ghost" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Victory / Defeat Screen -->
+      <section id="result-screen" class="screen-overlay is-hidden">
+        <div class="dialog-card">
+          <div class="eyebrow">AFTER ACTION REPORT</div>
+          <h2 id="result-title" class="result-title">SECTOR CLEARED</h2>
+          <p id="result-subtitle" class="dialog-sub">All hostile waves neutralized.</p>
+          <div class="result-grid">
+            <div><span>ELIMINATIONS</span><strong id="result-kills">0</strong></div>
+            <div><span>ACCURACY</span><strong id="result-accuracy">0%</strong></div>
+            <div><span>HEADSHOTS</span><strong id="result-headshots">0</strong></div>
+            <div><span>TIME</span><strong id="result-time">0.0s</strong></div>
+          </div>
+          <div class="dialog-actions">
+            <button id="btn-result-restart" class="btn btn-primary" type="button">PLAY AGAIN</button>
+            <button id="btn-result-menu" class="btn btn-secondary" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings Modal -->
+      <section id="settings-modal" class="screen-overlay is-hidden" role="dialog" aria-label="Settings">
+        <div class="dialog-card settings-card">
+          <div class="settings-header">
+            <h2>SETTINGS</h2>
+            <button id="btn-close-settings" class="hud-icon-btn" type="button" aria-label="Close Settings">✕</button>
+          </div>
+          <div class="settings-grid">
+            <label class="setting-row">
+              <span>Graphics Preset</span>
+              <select id="set-preset">
+                <option value="low">Low (4 GB / Battery)</option>
+                <option value="medium">Medium (Balanced)</option>
+                <option value="high">High (Flagship)</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>Look Sensitivity <em id="val-sensitivity">1.00</em></span>
+              <input id="set-sensitivity" type="range" min="0.3" max="2.5" step="0.05" value="1" />
+            </label>
+            <label class="setting-row">
+              <span>ADS Sensitivity <em id="val-ads-sens">0.58</em></span>
+              <input id="set-ads-sens" type="range" min="0.25" max="1.0" step="0.05" value="0.58" />
+            </label>
+            <label class="setting-row">
+              <span>Aim Assist <em id="val-aim-assist">25%</em></span>
+              <input id="set-aim-assist" type="range" min="0" max="0.6" step="0.05" value="0.25" />
+            </label>
+            <label class="setting-row">
+              <span>Touch Scale <em id="val-btn-scale">100%</em></span>
+              <input id="set-btn-scale" type="range" min="0.8" max="1.35" step="0.05" value="1" />
+            </label>
+            <label class="setting-row">
+              <span>Master Volume <em id="val-volume">70%</em></span>
+              <input id="set-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
+            </label>
+            <div class="setting-toggles">
+              <label><input id="set-invert-y" type="checkbox" /> Invert Y</label>
+              <label><input id="set-left-handed" type="checkbox" /> Left-Handed</label>
+              <label><input id="set-haptics" type="checkbox" checked /> Haptics</label>
+              <label><input id="set-muted" type="checkbox" /> Mute Audio</label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Fatal Error Screen -->
+      <section id="error-screen" class="screen-overlay is-hidden" role="alert">
+        <div class="dialog-card">
+          <div class="eyebrow">RUNTIME ERROR</div>
+          <h2>Unable to Launch</h2>
+          <p id="error-message" class="dialog-sub">An unexpected error occurred.</p>
+          <div class="dialog-actions">
+            <button id="btn-error-retry" class="btn btn-primary" type="button">RETRY</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./Scripts/main.ts"></script>
+  </body>
+</html>

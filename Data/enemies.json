@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "waves": [
+    {
+      "wave": 1,
+      "enemies": ["scout", "scout", "trooper"]
+    },
+    {
+      "wave": 2,
+      "enemies": ["scout", "trooper", "trooper", "flanker"]
+    }
+  ],
+  "archetypes": {
+    "scout": {
+      "id": "scout",
+      "displayName": "Range Scout",
+      "maxHp": 75,
+      "moveSpeed": 4.2,
+      "patrolSpeed": 2.3,
+      "radius": 0.42,
+      "height": 1.78,
+      "eyeHeight": 1.56,
+      "detectionRangeM": 34,
+      "fovDeg": 125,
+      "hearingRangeM": 22,
+      "reactionLatencySec": 0.52,
+      "damagePerShot": 9,
+      "burstSize": 2,
+      "shotIntervalSec": 0.22,
+      "burstCooldownSec": 1.45,
+      "spreadDeg": 4.8,
+      "magazineSize": 10,
+      "reloadSeconds": 1.9,
+      "preferredRangeMinM": 10,
+      "preferredRangeMaxM": 20,
+      "retreatHpRatio": 0.28,
+      "colorHex": "#c2410c",
+      "visorHex": "#fbbf24"
+    },
+    "trooper": {
+      "id": "trooper",
+      "displayName": "Sector Trooper",
+      "maxHp": 100,
+      "moveSpeed": 3.4,
+      "patrolSpeed": 2.0,
+      "radius": 0.45,
+      "height": 1.82,
+      "eyeHeight": 1.6,
+      "detectionRangeM": 38,
+      "fovDeg": 115,
+      "hearingRangeM": 24,
+      "reactionLatencySec": 0.44,
+      "damagePerShot": 11,
+      "burstSize": 3,
+      "shotIntervalSec": 0.18,
+      "burstCooldownSec": 1.6,
+      "spreadDeg": 3.9,
+      "magazineSize": 15,
+      "reloadSeconds": 2.1,
+      "preferredRangeMinM": 12,
+      "preferredRangeMaxM": 24,
+      "retreatHpRatio": 0.3,
+      "colorHex": "#b91c1c",
+      "visorHex": "#fde047"
+    },
+    "flanker": {
+      "id": "flanker",
+      "displayName": "Breach Flanker",
+      "maxHp": 90,
+      "moveSpeed": 4.8,
+      "patrolSpeed": 2.6,
+      "radius": 0.42,
+      "height": 1.76,
+      "eyeHeight": 1.54,
+      "detectionRangeM": 32,
+      "fovDeg": 135,
+      "hearingRangeM": 26,
+      "reactionLatencySec": 0.38,
+      "damagePerShot": 10,
+      "burstSize": 3,
+      "shotIntervalSec": 0.16,
+      "burstCooldownSec": 1.25,
+      "spreadDeg": 4.5,
+      "magazineSize": 12,
+      "reloadSeconds": 1.8,
+      "preferredRangeMinM": 7,
+      "preferredRangeMaxM": 15,
+      "retreatHpRatio": 0.2,
+      "colorHex": "#9a3412",
+      "visorHex": "#38bdf8"
+    }
+  },
+  "aiLod": {
+    "nearDistanceM": 20,
+    "midDistanceM": 38,
+    "nearTickSec": 0.05,
+    "midTickSec": 0.12,
+    "farTickSec": 0.25,
+    "stuckDistanceThresholdM": 0.25,
+    "stuckTimeoutSec": 1.35
+  }
+}

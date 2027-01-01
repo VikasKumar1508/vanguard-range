@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "presets": {
+    "low": {
+      "id": "low",
+      "label": "Low (Battery / 4 GB)",
+      "targetFps": 30,
+      "maxPixelRatio": 1.0,
+      "enableShadows": false,
+      "shadowMapSize": 0,
+      "antialias": false,
+      "fogFar": 72,
+      "maxParticles": 18,
+      "maxTracers": 8,
+      "textureSize": 256,
+      "enableContactShadow": true
+    },
+    "medium": {
+      "id": "medium",
+      "label": "Medium (Balanced)",
+      "targetFps": 60,
+      "maxPixelRatio": 1.5,
+      "enableShadows": true,
+      "shadowMapSize": 1024,
+      "antialias": false,
+      "fogFar": 95,
+      "maxParticles": 32,
+      "maxTracers": 14,
+      "textureSize": 512,
+      "enableContactShadow": true
+    },
+    "high": {
+      "id": "high",
+      "label": "High (Flagship)",
+      "targetFps": 60,
+      "maxPixelRatio": 2.0,
+      "enableShadows": true,
+      "shadowMapSize": 2048,
+      "antialias": true,
+      "fogFar": 120,
+      "maxParticles": 52,
+      "maxTracers": 20,
+      "textureSize": 512,
+      "enableContactShadow": false
+    }
+  }
+}
