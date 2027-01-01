@@ -14,49 +14,80 @@
     />
     <meta
       name="description"
-      content="Vanguard Range: Rail Outbreak — Mobile-first 3D tactical & zombie survival shooter with articulated rigs, squad bots, moving train, helicopter, drivable SUV, hero skills, and audio bus theme music."
+      content="Vanguard Range v2.0 — Mobile-first 3D Battle Royale & Zombie Survival Shooter with sculpted rim-lit humans/zombies, 4 operators, 6 weapons, gloo walls, grenades, shrinking safe zone, 3 city maps, vehicles, helicopter rescue & Android APK."
     />
-    <title>Vanguard Range: Rail Outbreak</title>
+    <title>Vanguard Range v2.0 — Battle Royale Edition</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main id="game-shell" aria-label="Vanguard Range Game Viewport">
       <div id="game-viewport"></div>
 
-      <!-- Portrait warning overlay -->
       <div id="portrait-guard" role="alert">
         <div class="portrait-card">
           <div class="portrait-icon">↻</div>
           <h2>Rotate to Landscape</h2>
-          <p>Vanguard Range: Rail Outbreak is engineered for landscape 16:9 to 21:9 play.</p>
+          <p>Vanguard Range v2.0 is built for landscape 16:9 to 21:9 play.</p>
         </div>
       </div>
 
-      <!-- Loading Screen -->
       <section id="loading-screen" class="screen-overlay">
         <div class="loading-box">
-          <div class="eyebrow">KESTREL RAIL DISTRICT</div>
-          <h1>VANGUARD RANGE</h1>
+          <div class="eyebrow">VANGUARD RANGE v2.0</div>
+          <h1>BATTLE ROYALE</h1>
           <div class="loading-bar"><span class="loading-bar-fill"></span></div>
-          <p>Loading articulated operators, zombie horde, rail transit &amp; audio buses…</p>
+          <p>Initializing sculpted operators, 3 city maps, safe zone &amp; audio buses…</p>
         </div>
       </section>
 
-      <!-- Main Menu -->
+      <!-- Main Lobby -->
       <section id="menu-screen" class="screen-overlay is-hidden">
-        <div class="menu-panel">
-          <div class="eyebrow">PHASE 1 · RAIL OUTBREAK EDITION</div>
+        <div class="menu-panel lobby-panel">
+          <div class="eyebrow">V2.0 · BATTLE ROYALE &amp; ZOMBIE SURVIVAL</div>
           <h1>VANGUARD RANGE</h1>
+
+          <div class="lobby-select-grid">
+            <label class="lobby-field">
+              <span>MAP</span>
+              <select id="menu-map-select">
+                <option value="mumbai_rail">Mumbai Rail District</option>
+                <option value="agra_monument">Agra Monument Grounds</option>
+                <option value="frost_valley">Frost Valley Outpost</option>
+              </select>
+            </label>
+            <label class="lobby-field">
+              <span>MODE</span>
+              <select id="menu-mode-select">
+                <option value="br">Battle Royale (Zone)</option>
+                <option value="clash">Clash Squad</option>
+                <option value="rescue">Rescue Ops (Heli)</option>
+                <option value="training">Training Ground</option>
+              </select>
+            </label>
+            <label class="lobby-field">
+              <span>DIFFICULTY</span>
+              <select id="menu-diff-select">
+                <option value="easy">Easy</option>
+                <option value="moderate" selected>Moderate</option>
+                <option value="hard">Hard</option>
+                <option value="tough">Tough</option>
+                <option value="extreme">Extremely Tough</option>
+              </select>
+            </label>
+            <label class="lobby-field">
+              <span>OPERATOR</span>
+              <select id="menu-char-select">
+                <option value="aura">AURA (Pulse Support)</option>
+                <option value="blitz">BLITZ (Kinetic Recon)</option>
+                <option value="iron">IRON (Heavy Commando)</option>
+                <option value="shade">SHADE (Ghost Sniper)</option>
+              </select>
+            </label>
+          </div>
+
           <div class="selector-grid">
             <div class="selector-group">
-              <span class="selector-label">OPERATOR</span>
-              <div class="pill-row">
-                <button id="btn-char-aura" class="pill-btn is-selected" type="button">AURA</button>
-                <button id="btn-char-blitz" class="pill-btn" type="button">BLITZ</button>
-              </div>
-            </div>
-            <div class="selector-group">
-              <span class="selector-label">MODE</span>
+              <span class="selector-label">TEAM</span>
               <div class="pill-row">
                 <button id="btn-mode-squad" class="pill-btn is-selected" type="button">SQUAD 4</button>
                 <button id="btn-mode-solo" class="pill-btn" type="button">SOLO</button>
@@ -69,38 +100,36 @@
                 <button id="btn-atmo-day" class="pill-btn" type="button">DAY</button>
               </div>
             </div>
+            <div class="selector-group">
+              <span class="selector-label">XP</span>
+              <div class="xp-chip"><strong id="menu-total-xp">0</strong> XP</div>
+            </div>
           </div>
-          <p id="char-skill-hint" class="skill-hint">AURA · Pulse Aura: Golden soundwave heals 35 HP &amp; boosts speed +28% for 6s.</p>
+
+          <p id="char-skill-hint" class="skill-hint">AURA (Pulse Support) · Pulse Aura: Golden soundwave heals 35 HP &amp; boosts speed +28% for 6s.</p>
+
           <div class="menu-stats">
-            <div class="stat-chip">
-              <span class="stat-label">BEST TIME</span>
-              <strong id="menu-best-time">--</strong>
-            </div>
-            <div class="stat-chip">
-              <span class="stat-label">ELIMINATIONS</span>
-              <strong id="menu-total-kills">0</strong>
-            </div>
+            <div class="stat-chip"><span class="stat-label">BEST TIME</span><strong id="menu-best-time">--</strong></div>
+            <div class="stat-chip"><span class="stat-label">ELIMINATIONS</span><strong id="menu-total-kills">0</strong></div>
           </div>
+
           <div class="menu-actions">
             <button id="btn-play" class="btn btn-primary" type="button">DEPLOY</button>
             <button id="btn-menu-settings" class="btn btn-secondary" type="button">SETTINGS</button>
-            <a
-              id="btn-download-apk"
-              class="btn btn-apk"
-              href="./VanguardRange-RailOutbreak-v1.0.0.apk"
-              download="VanguardRange-RailOutbreak-v1.0.0.apk"
-            >GET APK</a>
+            <a id="btn-download-apk" class="btn btn-apk" href="./VanguardRange-v2.0.0.apk" download="VanguardRange-v2.0.0.apk">GET APK</a>
           </div>
           <p class="control-hint">
-            Desktop: WASD Move · Click Lock · F Fire · E ADS · R Reload · Q Swap · X Backflip · Z Skill · G Emote · H Medkit · V Drive SUV
+            PC: WASD Move · Click Aim · F Fire · E ADS · T Scope · R Reload · Q Swap · B Gloo Wall · N Grenade · Z Skill · X Flip · G Emote · H Med · P Prone · V SUV
           </p>
         </div>
       </section>
 
-      <!-- Active Gameplay HUD -->
+      <!-- Active HUD -->
       <section id="hud-layer" class="is-hidden" aria-label="Game HUD">
         <div id="blood-overlay"></div>
         <div id="damage-vignette"></div>
+        <div id="zone-vignette"></div>
+        <div id="scope-overlay" class="is-hidden"></div>
         <div id="damage-arc"></div>
         <div id="look-zone" aria-label="Camera Look Area"></div>
 
@@ -108,27 +137,19 @@
           <div class="hud-top-left">
             <canvas id="radar-canvas" width="96" height="96" aria-label="Tactical Radar"></canvas>
             <div class="status-cluster">
-              <div class="bar-row">
-                <span class="bar-label">HP</span>
-                <div class="bar-track"><div id="hp-bar-fill" class="bar-fill is-hp"></div></div>
-                <strong id="hp-value">100</strong>
-              </div>
-              <div class="bar-row">
-                <span class="bar-label">AR</span>
-                <div class="bar-track"><div id="armor-bar-fill" class="bar-fill is-armor"></div></div>
-                <strong id="armor-value">50</strong>
-              </div>
-              <div id="squad-strip" class="squad-strip is-hidden">VIPER: 100</div>
+              <div class="bar-row"><span class="bar-label">HP</span><div class="bar-track"><div id="hp-bar-fill" class="bar-fill is-hp"></div></div><strong id="hp-value">100</strong></div>
+              <div class="bar-row"><span class="bar-label">AR</span><div class="bar-track"><div id="armor-bar-fill" class="bar-fill is-armor"></div></div><strong id="armor-value">50</strong></div>
+              <div id="squad-strip" class="squad-strip is-hidden">VIPER:100</div>
             </div>
           </div>
 
           <div class="hud-top-center">
             <div class="match-pill">
-              <span id="wave-label">WAVE 1/4</span>
+              <span id="wave-label">W1/4</span>
               <span class="divider">•</span>
-              <span id="enemies-label">4 HOSTILES</span>
+              <span id="enemies-label">4 LEFT</span>
               <span class="divider">•</span>
-              <span id="timer-label">00:00</span>
+              <span id="zone-label">ZONE 22s</span>
             </div>
             <div id="event-banner" class="event-banner"></div>
           </div>
@@ -140,10 +161,8 @@
         </header>
 
         <div id="crosshair" aria-hidden="true">
-          <span class="xh-tick xh-top"></span>
-          <span class="xh-tick xh-bottom"></span>
-          <span class="xh-tick xh-left"></span>
-          <span class="xh-tick xh-right"></span>
+          <span class="xh-tick xh-top"></span><span class="xh-tick xh-bottom"></span>
+          <span class="xh-tick xh-left"></span><span class="xh-tick xh-right"></span>
           <span class="xh-dot"></span>
         </div>
         <div id="hit-marker" aria-hidden="true"></div>
@@ -154,28 +173,24 @@
 
         <div class="ammo-readout">
           <span id="weapon-name" class="weapon-name">VX-14 Carbine</span>
-          <div class="ammo-numbers">
-            <strong id="ammo-current">30</strong>
-            <span id="ammo-reserve">/ 150</span>
-          </div>
+          <div class="ammo-numbers"><strong id="ammo-current">30</strong> <span id="ammo-reserve">/ 150</span></div>
         </div>
 
         <div id="onboarding-card" class="onboarding-card is-hidden">
-          <span>Left stick Move · Right drag Aim · AURA Skill · FLIP Dodge · MED Heal/Self-Revive · EMOTE 3rd-person</span>
+          <span>WALL Gloo Shield · GRN Grenade · 1X/2X/4X Scope · FLIP Dodge · EMOTE 3rd-Person · MED Self-Revive</span>
           <button id="btn-dismiss-onboarding" class="btn-link" type="button">GOT IT</button>
         </div>
 
-        <!-- Multi-touch Thumb-Zone Controls -->
         <div id="touch-controls">
           <div id="joystick-zone" aria-label="Move Joystick">
-            <div class="joystick-ring">
-              <div id="joystick-knob"></div>
-            </div>
+            <div class="joystick-ring"><div id="joystick-knob"></div></div>
           </div>
 
           <div class="left-utility-bar">
             <button id="btn-skill" class="util-btn is-skill" type="button">AURA</button>
             <button id="btn-med" class="util-btn is-med" type="button">MED 2</button>
+            <button id="btn-gloo" class="util-btn is-gloo" type="button">WALL 3</button>
+            <button id="btn-grenade" class="util-btn is-grn" type="button">GRN 3</button>
             <button id="btn-emote" class="util-btn" type="button">EMOTE</button>
             <button id="btn-vehicle" class="util-btn is-veh is-hidden" type="button">DRV</button>
           </div>
@@ -186,13 +201,14 @@
             <button id="btn-reload" class="touch-btn is-small is-reload" type="button">R</button>
             <button id="btn-jump" class="touch-btn is-small is-jump" type="button">JMP</button>
             <button id="btn-crouch" class="touch-btn is-small is-crouch" type="button">CRH</button>
+            <button id="btn-prone" class="touch-btn is-small is-prone" type="button">PRN</button>
             <button id="btn-swap" class="touch-btn is-small is-swap" type="button">SWP</button>
             <button id="btn-flip" class="touch-btn is-small is-flip" type="button">FLIP</button>
+            <button id="btn-scope" class="touch-btn is-small is-scope" type="button">1X</button>
           </div>
         </div>
       </section>
 
-      <!-- Pause Menu -->
       <section id="pause-screen" class="screen-overlay is-hidden">
         <div class="dialog-card">
           <div class="eyebrow">SIMULATION PAUSED</div>
@@ -201,17 +217,16 @@
             <button id="btn-resume" class="btn btn-primary" type="button">RESUME</button>
             <button id="btn-pause-settings" class="btn btn-secondary" type="button">SETTINGS</button>
             <button id="btn-pause-restart" class="btn btn-secondary" type="button">RESTART</button>
-            <button id="btn-pause-menu" class="btn btn-ghost" type="button">MAIN MENU</button>
+            <button id="btn-pause-menu" class="btn btn-ghost" type="button">LOBBY</button>
           </div>
         </div>
       </section>
 
-      <!-- Result Screen -->
       <section id="result-screen" class="screen-overlay is-hidden">
         <div class="dialog-card">
           <div class="eyebrow">AFTER ACTION REPORT</div>
-          <h2 id="result-title" class="result-title">DISTRICT CLEARED</h2>
-          <p id="result-subtitle" class="dialog-sub">All hostile waves neutralized.</p>
+          <h2 id="result-title" class="result-title">BOOYAH · VICTORY</h2>
+          <p id="result-subtitle" class="dialog-sub">Match complete.</p>
           <div class="result-grid">
             <div><span>ELIMINATIONS</span><strong id="result-kills">0</strong></div>
             <div><span>ACCURACY</span><strong id="result-accuracy">0%</strong></div>
@@ -220,12 +235,11 @@
           </div>
           <div class="dialog-actions">
             <button id="btn-result-restart" class="btn btn-primary" type="button">PLAY AGAIN</button>
-            <button id="btn-result-menu" class="btn btn-secondary" type="button">MAIN MENU</button>
+            <button id="btn-result-menu" class="btn btn-secondary" type="button">LOBBY</button>
           </div>
         </div>
       </section>
 
-      <!-- Settings Modal -->
       <section id="settings-modal" class="screen-overlay is-hidden" role="dialog" aria-label="Settings">
         <div class="dialog-card settings-card">
           <div class="settings-header">
@@ -234,48 +248,29 @@
           </div>
           <div class="settings-grid">
             <label class="setting-row">
-              <span>Graphics Preset</span>
+              <span>Graphics Profile</span>
               <select id="set-preset">
-                <option value="low">Low (4 GB / Battery)</option>
-                <option value="medium">Medium (Balanced)</option>
-                <option value="high">High (Flagship)</option>
+                <option value="low">Smooth (4 GB / Battery)</option>
+                <option value="medium">Balanced (Recommended)</option>
+                <option value="high">High (6–8 GB+)</option>
+                <option value="ultra">Ultra (Flagship)</option>
               </select>
             </label>
             <label class="setting-row">
               <span>Atmosphere</span>
               <select id="set-atmosphere">
                 <option value="dusk">Outbreak Dusk</option>
-                <option value="day">Daylight District</option>
+                <option value="day">Daylight</option>
               </select>
             </label>
-            <label class="setting-row">
-              <span>Look Sensitivity <em id="val-sensitivity">1.00</em></span>
-              <input id="set-sensitivity" type="range" min="0.3" max="2.5" step="0.05" value="1" />
-            </label>
-            <label class="setting-row">
-              <span>ADS Sensitivity <em id="val-ads-sens">0.58</em></span>
-              <input id="set-ads-sens" type="range" min="0.25" max="1.0" step="0.05" value="0.58" />
-            </label>
-            <label class="setting-row">
-              <span>Aim Assist <em id="val-aim-assist">28%</em></span>
-              <input id="set-aim-assist" type="range" min="0" max="0.65" step="0.05" value="0.28" />
-            </label>
-            <label class="setting-row">
-              <span>Touch Scale <em id="val-btn-scale">100%</em></span>
-              <input id="set-btn-scale" type="range" min="0.8" max="1.35" step="0.05" value="1" />
-            </label>
-            <label class="setting-row">
-              <span>Master Volume <em id="val-volume">78%</em></span>
-              <input id="set-volume" type="range" min="0" max="1" step="0.05" value="0.78" />
-            </label>
-            <label class="setting-row">
-              <span>Theme Music <em id="val-music-volume">36%</em></span>
-              <input id="set-music-volume" type="range" min="0" max="1" step="0.05" value="0.36" />
-            </label>
-            <label class="setting-row">
-              <span>Ambience / Heli <em id="val-amb-volume">40%</em></span>
-              <input id="set-amb-volume" type="range" min="0" max="1" step="0.05" value="0.4" />
-            </label>
+            <label class="setting-row"><span>Look Sensitivity <em id="val-sensitivity">1.00</em></span><input id="set-sensitivity" type="range" min="0.3" max="2.5" step="0.05" value="1" /></label>
+            <label class="setting-row"><span>ADS Sensitivity <em id="val-ads-sens">0.58</em></span><input id="set-ads-sens" type="range" min="0.25" max="1.0" step="0.05" value="0.58" /></label>
+            <label class="setting-row"><span>Aim Assist <em id="val-aim-assist">28%</em></span><input id="set-aim-assist" type="range" min="0" max="0.65" step="0.05" value="0.28" /></label>
+            <label class="setting-row"><span>Touch Scale <em id="val-btn-scale">100%</em></span><input id="set-btn-scale" type="range" min="0.8" max="1.35" step="0.05" value="1" /></label>
+            <label class="setting-row"><span>HUD Opacity <em id="val-hud-opacity">92%</em></span><input id="set-hud-opacity" type="range" min="0.45" max="1.0" step="0.05" value="0.92" /></label>
+            <label class="setting-row"><span>Master Volume <em id="val-volume">78%</em></span><input id="set-volume" type="range" min="0" max="1" step="0.05" value="0.78" /></label>
+            <label class="setting-row"><span>Theme Music <em id="val-music-volume">34%</em></span><input id="set-music-volume" type="range" min="0" max="1" step="0.05" value="0.34" /></label>
+            <label class="setting-row"><span>Ambience / Heli <em id="val-amb-volume">38%</em></span><input id="set-amb-volume" type="range" min="0" max="1" step="0.05" value="0.38" /></label>
             <div class="setting-toggles">
               <label><input id="set-invert-y" type="checkbox" /> Invert Y</label>
               <label><input id="set-left-handed" type="checkbox" /> Left-Handed</label>
@@ -287,15 +282,12 @@
         </div>
       </section>
 
-      <!-- Fatal Error Screen -->
       <section id="error-screen" class="screen-overlay is-hidden" role="alert">
         <div class="dialog-card">
           <div class="eyebrow">RUNTIME ERROR</div>
           <h2>Unable to Launch</h2>
           <p id="error-message" class="dialog-sub">An unexpected error occurred.</p>
-          <div class="dialog-actions">
-            <button id="btn-error-retry" class="btn btn-primary" type="button">RETRY</button>
-          </div>
+          <div class="dialog-actions"><button id="btn-error-retry" class="btn btn-primary" type="button">RETRY</button></div>
         </div>
       </section>
     </main>

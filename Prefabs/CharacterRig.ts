@@ -1,16 +1,52 @@
 import * as THREE from 'three';
 import type { EmoteId } from '../Scripts/Core/types';
 
+/**
+ * Fresnel rim-lit PBR material helper (adapted from organic lighting math).
+ * Gives skin, hair, and tactical fabric natural edge catchlight instead of flat plastic shading.
+ */
+function makeRimMaterial(
+  colorHex: string | number,
+  roughness: number,
+  metalness: number,
+  rimIntensity: number,
+  rimHex: string,
+): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(colorHex),
+    roughness,
+    metalness,
+  });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uRim = { value: rimIntensity };
+    shader.uniforms.uRimC = { value: new THREE.Color(rimHex) };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uRim;\nuniform vec3 uRimC;')
+      .replace(
+        '#include <opaque_fragment>',
+        'float rf = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.8);\n' +
+          'outgoingLight += uRimC * rf * uRim * (0.28 + diffuseColor.rgb) * (0.55 + 0.45 * normal.y);\n' +
+          '#include <opaque_fragment>',
+      );
+  };
+  m.customProgramCacheKey = () => `rim-${rimIntensity.toFixed(2)}-${rimHex}`;
+  return m;
+}
+
 export interface CharacterRigSpec {
   id: string;
+  gender?: 'm' | 'f';
+  build?: number;
   isZombie: boolean;
   isBoss: boolean;
   isAlly: boolean;
+  isCivilian?: boolean;
   height: number;
   radius: number;
   armorHex: string;
   accentHex: string;
   skinHex: string;
+  hairHex?: string;
   eyeHex: string;
   hasWeapon: boolean;
 }
@@ -30,7 +66,6 @@ export interface CharacterRigVisual {
   hpBarBg: THREE.Mesh;
   hpBarFill: THREE.Mesh;
   contactShadow: THREE.Mesh;
-  faceBloodOverlay: THREE.Mesh;
   setExpression: (expr: 'neutral' | 'angry' | 'hurt' | 'dead', bloodLevel: number) => void;
   animate: (
     walkPhase: number,
@@ -43,149 +78,83 @@ export interface CharacterRigVisual {
   dispose: () => void;
 }
 
+// Smooth organic shared geometries (zero boxy cube heads!)
+const SHARED_HEAD = new THREE.SphereGeometry(0.5, 16, 14);
+const SHARED_EYE = new THREE.SphereGeometry(0.5, 12, 10);
+const SHARED_LID = new THREE.SphereGeometry(0.53, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+const SHARED_LIMB = new THREE.CapsuleGeometry(0.5, 0.72, 6, 10);
+const SHARED_TORSO = new THREE.CylinderGeometry(0.52, 0.4, 1, 12);
+const SHARED_SPHERE = new THREE.SphereGeometry(0.5, 12, 10);
 const SHARED_BOX = new THREE.BoxGeometry(1, 1, 1);
-const SHARED_CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
 const SHARED_PLANE = new THREE.PlaneGeometry(1, 1);
+const SHARED_NOSE = new THREE.ConeGeometry(0.28, 1, 8);
+const SHARED_FANG = new THREE.ConeGeometry(0.2, 1, 6);
 
-const faceTexCache = new Map<string, THREE.CanvasTexture>();
-
-function getFaceTexture(skinHex: string, eyeHex: string, isZombie: boolean, isBoss: boolean): THREE.CanvasTexture {
-  const key = `${skinHex}|${eyeHex}|${isZombie}|${isBoss}`;
-  const existing = faceTexCache.get(key);
-  if (existing) return existing;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-
-  // Base skin tone
-  ctx.fillStyle = skinHex;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Forehead / cheek shading
-  const shade = ctx.createRadialGradient(128, 120, 30, 128, 128, 145);
-  shade.addColorStop(0, 'rgba(255,255,255,0.08)');
-  shade.addColorStop(1, isZombie ? 'rgba(18,22,16,0.52)' : 'rgba(30,18,12,0.28)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Zombie veins & bruising
-  if (isZombie) {
-    ctx.strokeStyle = 'rgba(42, 16, 48, 0.55)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 6; i++) {
-      ctx.beginPath();
-      const sx = i % 2 === 0 ? 35 + i * 8 : 220 - i * 8;
-      ctx.moveTo(sx, 70 + i * 16);
-      ctx.lineTo(sx + (i % 2 === 0 ? 22 : -22), 95 + i * 12);
-      ctx.lineTo(sx + (i % 2 === 0 ? 34 : -34), 125 + i * 10);
-      ctx.stroke();
-    }
-    // Deep sunken eye sockets
-    ctx.fillStyle = 'rgba(15, 10, 18, 0.85)';
-    ctx.beginPath();
-    ctx.ellipse(86, 106, 30, 22, 0, 0, Math.PI * 2);
-    ctx.ellipse(170, 106, 30, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    // Human sclera
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.ellipse(86, 106, 22, 13, 0, 0, Math.PI * 2);
-    ctx.ellipse(170, 106, 22, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Irises (glowing on zombies/boss)
-  ctx.fillStyle = eyeHex;
+const irisCache = new Map<string, THREE.CanvasTexture>();
+function getIrisTexture(eyeHex: string, isZombie: boolean): THREE.CanvasTexture {
+  const key = `${eyeHex}|${isZombie}`;
+  const cached = irisCache.get(key);
+  if (cached) return cached;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = isZombie ? '#100c14' : '#f4f6f9';
+  ctx.fillRect(0, 0, 128, 128);
+  const cx = 64, cy = 64;
+  const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 34);
+  grad.addColorStop(0, '#070709');
+  grad.addColorStop(0.32, eyeHex);
+  grad.addColorStop(0.86, isZombie ? '#ef4444' : '#1f1612');
+  grad.addColorStop(1, isZombie ? '#140c14' : '#e2e8f0');
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(86, 106, isZombie ? 10 : 9, 0, Math.PI * 2);
-  ctx.arc(170, 106, isZombie ? 10 : 9, 0, Math.PI * 2);
+  ctx.arc(cx, cy, isZombie ? 26 : 32, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = isZombie ? '#0f172a' : '#09090b';
+  // Specular corneal glint
+  ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(86, 106, isZombie ? 4 : 4.5, 0, Math.PI * 2);
-  ctx.arc(170, 106, isZombie ? 4 : 4.5, 0, Math.PI * 2);
+  ctx.arc(cx - 9, cy - 10, 5.5, 0, Math.PI * 2);
   ctx.fill();
-
-  // Expressive eyebrows
-  ctx.strokeStyle = isZombie ? '#1e241b' : '#1f1612';
-  ctx.lineWidth = isBoss ? 12 : 9;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(58, 76);
-  ctx.lineTo(108, isZombie || isBoss ? 88 : 82);
-  ctx.moveTo(198, 76);
-  ctx.lineTo(148, isZombie || isBoss ? 88 : 82);
-  ctx.stroke();
-
-  // Nose bridge
-  ctx.fillStyle = isZombie ? 'rgba(20, 26, 18, 0.45)' : 'rgba(60, 32, 18, 0.28)';
-  ctx.beginPath();
-  ctx.moveTo(128, 106);
-  ctx.lineTo(116, 148);
-  ctx.lineTo(140, 148);
-  ctx.closePath();
-  ctx.fill();
-
-  // Mouth / Fangs
-  if (isZombie) {
-    ctx.fillStyle = '#240509';
-    ctx.beginPath();
-    ctx.ellipse(128, 188, 38, 20, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Jagged teeth / fangs
-    ctx.fillStyle = '#e5dcc2';
-    for (let x = 98; x <= 156; x += 14) {
-      ctx.beginPath();
-      ctx.moveTo(x - 5, 173);
-      ctx.lineTo(x + 5, 173);
-      ctx.lineTo(x, 186);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // Blood around mouth & chin
-    ctx.fillStyle = 'rgba(153, 27, 27, 0.85)';
-    ctx.beginPath();
-    ctx.ellipse(128, 205, 34, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(104, 202, 10, 42);
-    ctx.fillRect(138, 204, 8, 34);
-  } else {
-    ctx.strokeStyle = '#5c2c26';
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(98, 184);
-    ctx.quadraticCurveTo(128, isBoss ? 176 : 192, 158, 184);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  faceTexCache.set(key, tex);
+  irisCache.set(key, tex);
   return tex;
 }
 
-let cachedBloodFaceTex: THREE.CanvasTexture | null = null;
-function getBloodFaceOverlayTex(): THREE.CanvasTexture {
-  if (cachedBloodFaceTex) return cachedBloodFaceTex;
+const skinOverlayCache = new Map<string, THREE.CanvasTexture>();
+function getBloodMaskTexture(isZombie: boolean): THREE.CanvasTexture {
+  const key = isZombie ? 'z' : 'h';
+  const cached = skinOverlayCache.get(key);
+  if (cached) return cached;
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 128;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 128, 128);
-  ctx.fillStyle = 'rgba(185, 28, 28, 0.88)';
+  if (isZombie) {
+    ctx.strokeStyle = 'rgba(48, 14, 54, 0.7)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(16 + i * 18, 22);
+      ctx.lineTo(24 + i * 16, 48);
+      ctx.lineTo(18 + i * 18, 72);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = 'rgba(153, 27, 27, 0.85)';
   ctx.beginPath();
-  ctx.arc(38, 44, 11, 0, Math.PI * 2);
-  ctx.arc(92, 74, 9, 0, Math.PI * 2);
+  ctx.arc(42, 68, 9, 0, Math.PI * 2);
+  ctx.arc(84, 78, 11, 0, Math.PI * 2);
   ctx.arc(64, 96, 13, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillRect(35, 44, 5, 28);
-  ctx.fillRect(89, 74, 4, 24);
-  cachedBloodFaceTex = new THREE.CanvasTexture(c);
-  cachedBloodFaceTex.colorSpace = THREE.SRGBColorSpace;
-  return cachedBloodFaceTex;
+  ctx.fillRect(60, 96, 5, 24);
+  ctx.fillRect(82, 78, 4, 28);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  skinOverlayCache.set(key, tex);
+  return tex;
 }
 
 export function createCharacterRig(
@@ -199,35 +168,21 @@ export function createCharacterRig(
   root.add(bodyPivot);
 
   const h = spec.height;
-  const r = spec.radius;
+  const b = spec.build ?? 1.0;
+  const r = spec.radius * b;
   const baseColor = new THREE.Color(spec.armorHex);
   const flashColor = new THREE.Color('#fef08a');
+  const rimCol = spec.isZombie ? '#84cc16' : spec.isAlly ? '#7dd3fc' : '#ffd2a8';
 
-  const armorMat = new THREE.MeshStandardMaterial({
-    color: baseColor.clone(),
-    roughness: spec.isZombie ? 0.86 : 0.56,
-    metalness: spec.isZombie ? 0.04 : 0.22,
-  });
-  const pantsMat = new THREE.MeshStandardMaterial({
-    color: spec.isZombie ? 0x2f332c : 0x1e293b,
-    roughness: 0.82,
-    metalness: 0.08,
-  });
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(spec.skinHex),
-    roughness: 0.72,
-    metalness: 0.02,
-  });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(spec.accentHex),
-    roughness: 0.45,
-    metalness: 0.3,
-  });
-  const darkMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    roughness: 0.65,
-    metalness: 0.4,
-  });
+  const armorMat = makeRimMaterial(spec.armorHex, spec.isZombie ? 0.84 : 0.55, spec.isZombie ? 0.05 : 0.18, 0.42, rimCol);
+  const pantsMat = makeRimMaterial(spec.isZombie ? 0x2c3228 : 0x1e293b, 0.82, 0.08, 0.25, rimCol);
+  const skinMat = makeRimMaterial(spec.skinHex, spec.isZombie ? 0.72 : 0.58, 0.02, 0.46, spec.isZombie ? '#a3e635' : '#ffc8a2');
+  const lidMat = makeRimMaterial(new THREE.Color(spec.skinHex).multiplyScalar(spec.isZombie ? 0.52 : 0.9).getHex(), 0.65, 0.02, 0.2, rimCol);
+  const accentMat = makeRimMaterial(spec.accentHex, 0.45, 0.28, 0.4, spec.accentHex);
+  const hairMat = makeRimMaterial(spec.hairHex ?? (spec.isZombie ? '#1c1917' : '#1b1411'), 0.85, 0.04, 0.22, '#94a3b8');
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.62, metalness: 0.35 });
+  const lipMat = new THREE.MeshStandardMaterial({ color: spec.isZombie ? 0x45121e : 0xa1554b, roughness: 0.48 });
+  const teethMat = new THREE.MeshBasicMaterial({ color: spec.isZombie ? 0xd9d0a8 : 0xf1ece1 });
 
   // Grounded contact shadow blob
   const contactMat = new THREE.MeshBasicMaterial({
@@ -238,169 +193,258 @@ export function createCharacterRig(
   const contactShadow = new THREE.Mesh(SHARED_PLANE, contactMat);
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.025;
-  contactShadow.scale.set(r * 3.1, r * 3.1, 1);
+  contactShadow.scale.set(r * 3.0, r * 3.0, 1);
   contactShadow.visible = showContactShadow;
   root.add(contactShadow);
 
-  // Legs with hip pivots
-  const legLPivot = new THREE.Group();
-  legLPivot.position.set(-r * 0.34, h * 0.45, 0);
-  const legL = new THREE.Mesh(SHARED_CYL, pantsMat);
-  legL.scale.set(r * 0.48, h * 0.42, r * 0.48);
-  legL.position.y = -h * 0.21;
-  legL.castShadow = enableShadows;
-  const bootL = new THREE.Mesh(SHARED_BOX, darkMat);
-  bootL.scale.set(r * 0.44, h * 0.08, r * 0.7);
-  bootL.position.set(0, -h * 0.41, -r * 0.14);
-  legLPivot.add(legL, bootL);
-  bodyPivot.add(legLPivot);
+  // ===== SCULPTED LEGS (Hip + Thigh + Knee + Boot) =====
+  const makeLeg = (side: -1 | 1): THREE.Group => {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(side * r * 0.34, h * 0.47, 0);
+    const thigh = new THREE.Mesh(SHARED_LIMB, pantsMat);
+    thigh.scale.set(r * 0.4, h * 0.22, r * 0.4);
+    thigh.position.y = -h * 0.14;
+    thigh.castShadow = enableShadows;
+    const knee = new THREE.Mesh(SHARED_SPHERE, darkMat);
+    knee.scale.set(r * 0.36, r * 0.3, r * 0.36);
+    knee.position.set(0, -h * 0.25, -r * 0.06);
+    const calf = new THREE.Mesh(SHARED_LIMB, pantsMat);
+    calf.scale.set(r * 0.34, h * 0.19, r * 0.34);
+    calf.position.y = -h * 0.34;
+    const boot = new THREE.Mesh(SHARED_BOX, darkMat);
+    boot.scale.set(r * 0.38, h * 0.075, r * 0.68);
+    boot.position.set(0, -h * 0.43, -r * 0.14);
+    legPivot.add(thigh, knee, calf, boot);
+    return legPivot;
+  };
+  const legLPivot = makeLeg(-1);
+  const legRPivot = makeLeg(1);
+  bodyPivot.add(legLPivot, legRPivot);
 
-  const legRPivot = new THREE.Group();
-  legRPivot.position.set(r * 0.34, h * 0.45, 0);
-  const legR = new THREE.Mesh(SHARED_CYL, pantsMat);
-  legR.scale.set(r * 0.48, h * 0.42, r * 0.48);
-  legR.position.y = -h * 0.21;
-  legR.castShadow = enableShadows;
-  const bootR = new THREE.Mesh(SHARED_BOX, darkMat);
-  bootR.scale.set(r * 0.44, h * 0.08, r * 0.7);
-  bootR.position.set(0, -h * 0.41, -r * 0.14);
-  legRPivot.add(legR, bootR);
-  bodyPivot.add(legRPivot);
-
-  // Sculpted Torso / Pelvis / Chest Rig
-  const pelvis = new THREE.Mesh(SHARED_BOX, pantsMat);
-  pelvis.scale.set(r * 1.18, h * 0.1, r * 0.7);
-  pelvis.position.set(0, h * 0.46, 0);
+  // ===== ANATOMICAL TORSO, VEST, BELT & BACKPACK =====
+  const pelvis = new THREE.Mesh(SHARED_SPHERE, pantsMat);
+  pelvis.scale.set(r * 1.12, h * 0.15, r * 0.68);
+  pelvis.position.set(0, h * 0.48, 0);
   bodyPivot.add(pelvis);
 
-  const torso = new THREE.Mesh(SHARED_BOX, armorMat);
-  torso.scale.set(r * 1.38, h * 0.29, r * 0.78);
+  const torso = new THREE.Mesh(SHARED_TORSO, armorMat);
+  torso.scale.set(spec.gender === 'f' ? r * 1.24 : r * 1.44, h * 0.3, r * 0.86);
   torso.position.set(0, h * 0.63, 0);
   torso.castShadow = enableShadows;
   bodyPivot.add(torso);
 
-  const chestAccent = new THREE.Mesh(SHARED_BOX, accentMat);
-  chestAccent.scale.set(r * 1.44, h * 0.08, r * 0.84);
-  chestAccent.position.set(0, h * 0.68, 0);
-  bodyPivot.add(chestAccent);
+  // Tactical plate carrier vest & belt
+  if (!spec.isCivilian) {
+    const vest = new THREE.Mesh(SHARED_BOX, accentMat);
+    vest.scale.set(r * 1.22, h * 0.16, r * 0.88);
+    vest.position.set(0, h * 0.66, 0);
+    const belt = new THREE.Mesh(SHARED_BOX, darkMat);
+    belt.scale.set(r * 1.12, h * 0.05, r * 0.72);
+    belt.position.set(0, h * 0.51, 0);
+    bodyPivot.add(vest, belt);
 
-  // Bloodied wound stripe for zombies
-  if (spec.isZombie) {
-    const goreMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
-    const gore = new THREE.Mesh(SHARED_BOX, goreMat);
-    gore.scale.set(r * 0.75, h * 0.16, 0.03);
-    gore.position.set(r * 0.12, h * 0.62, -r * 0.41);
-    bodyPivot.add(gore);
+    if (!spec.isZombie) {
+      const pack = new THREE.Mesh(SHARED_BOX, darkMat);
+      pack.scale.set(r * 0.78, h * 0.2, r * 0.34);
+      pack.position.set(0, h * 0.65, r * 0.44);
+      bodyPivot.add(pack);
+    }
   }
 
-  // Head + Procedural Expressive Face Plane
+  // Shoulders
+  for (const s of [-1, 1]) {
+    const shoulder = new THREE.Mesh(SHARED_SPHERE, armorMat);
+    shoulder.scale.set(r * 0.48, r * 0.44, r * 0.46);
+    shoulder.position.set(s * r * 0.78, h * 0.74, 0);
+    bodyPivot.add(shoulder);
+  }
+
+  // ===== SCULPTED SMOOTH HEAD, 3D EYES, BLINKING LIDS, BROWS, NOSE, EARS & MOUTH =====
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, h * 0.82, 0);
-  const neck = new THREE.Mesh(SHARED_CYL, skinMat);
-  neck.scale.set(r * 0.34, h * 0.06, r * 0.34);
-  neck.position.y = -0.01;
+  headGroup.position.set(0, h * 0.81, 0);
+  const neck = new THREE.Mesh(SHARED_LIMB, skinMat);
+  neck.scale.set(r * 0.28, h * 0.06, r * 0.28);
+  neck.position.y = 0.01;
   headGroup.add(neck);
 
-  const skull = new THREE.Mesh(SHARED_BOX, skinMat);
-  skull.scale.set(r * 0.78, h * 0.17, r * 0.78);
-  skull.position.y = h * 0.085;
-  skull.castShadow = enableShadows;
-  headGroup.add(skull);
+  const headR = r * 0.62;
+  const cranium = new THREE.Mesh(SHARED_HEAD, skinMat);
+  cranium.scale.set(headR * 1.05, headR * 1.24, headR * 1.12);
+  cranium.position.y = h * 0.095;
+  cranium.castShadow = enableShadows;
+  headGroup.add(cranium);
 
-  const faceTex = getFaceTexture(spec.skinHex, spec.eyeHex, spec.isZombie, spec.isBoss);
-  const faceMat = new THREE.MeshBasicMaterial({ map: faceTex });
-  const facePlane = new THREE.Mesh(SHARED_PLANE, faceMat);
-  facePlane.scale.set(r * 0.74, h * 0.155, 1);
-  facePlane.position.set(0, h * 0.085, -r * 0.398);
-  facePlane.rotation.y = Math.PI; // Face toward -Z forward!
-  headGroup.add(facePlane);
+  // Subtle jaw/chin taper
+  const jaw = new THREE.Mesh(SHARED_SPHERE, skinMat);
+  jaw.scale.set(headR * 0.82, headR * 0.62, headR * 0.85);
+  jaw.position.set(0, h * 0.045, -headR * 0.14);
+  headGroup.add(jaw);
 
-  const bloodOverlayMat = new THREE.MeshBasicMaterial({
-    map: getBloodFaceOverlayTex(),
+  // Ears
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(SHARED_SPHERE, skinMat);
+    ear.scale.set(headR * 0.16, headR * 0.34, headR * 0.2);
+    ear.position.set(s * headR * 0.56, h * 0.092, 0.01);
+    headGroup.add(ear);
+  }
+
+  // Sculpted Nose
+  const nose = new THREE.Mesh(SHARED_NOSE, skinMat);
+  nose.scale.set(headR * 0.28, headR * 0.34, headR * 0.3);
+  nose.position.set(0, h * 0.088, -headR * 0.56);
+  nose.rotation.x = -Math.PI * 0.42;
+  headGroup.add(nose);
+
+  // 3D Eyeballs + Irises + Blinking Upper Eyelids + Brows
+  const irisMat = new THREE.MeshBasicMaterial({ map: getIrisTexture(spec.eyeHex, spec.isZombie) });
+  const upperLids: THREE.Mesh[] = [];
+  const brows: THREE.Mesh[] = [];
+  for (const s of [-1, 1]) {
+    const eyeGrp = new THREE.Group();
+    eyeGrp.position.set(s * headR * 0.22, h * 0.106, -headR * 0.44);
+    const eyeball = new THREE.Mesh(SHARED_EYE, irisMat);
+    eyeball.scale.setScalar(headR * 0.24);
+    eyeball.rotation.y = Math.PI * 0.5;
+    eyeGrp.add(eyeball);
+
+    const lid = new THREE.Mesh(SHARED_LID, lidMat);
+    lid.scale.setScalar(headR * 0.25);
+    lid.rotation.x = spec.isZombie ? -0.35 : -0.6;
+    eyeGrp.add(lid);
+    upperLids.push(lid);
+    headGroup.add(eyeGrp);
+
+    const brow = new THREE.Mesh(SHARED_BOX, hairMat);
+    brow.scale.set(headR * 0.28, headR * 0.055, headR * 0.06);
+    brow.position.set(s * headR * 0.22, h * 0.132, -headR * 0.5);
+    brow.rotation.z = s * (spec.isZombie || spec.isBoss ? -0.26 : -0.06);
+    brows.push(brow);
+    headGroup.add(brow);
+  }
+
+  // Animated Lips / Mouth / Zombie Fangs
+  const mouthGroup = new THREE.Group();
+  mouthGroup.position.set(0, h * 0.052, -headR * 0.5);
+  const mouthBar = new THREE.Mesh(SHARED_BOX, lipMat);
+  mouthBar.scale.set(headR * 0.34, headR * 0.085, headR * 0.07);
+  mouthGroup.add(mouthBar);
+
+  if (spec.isZombie) {
+    for (const s of [-1, 1]) {
+      const fang = new THREE.Mesh(SHARED_FANG, teethMat);
+      fang.scale.set(headR * 0.12, headR * 0.18, headR * 0.12);
+      fang.position.set(s * headR * 0.1, -headR * 0.06, -headR * 0.03);
+      fang.rotation.x = Math.PI;
+      mouthGroup.add(fang);
+    }
+  }
+  headGroup.add(mouthGroup);
+
+  // Blood / veins decal overlay on forehead & cheeks
+  const bloodMat = new THREE.MeshBasicMaterial({
+    map: getBloodMaskTexture(spec.isZombie),
     transparent: true,
-    opacity: spec.isZombie ? 0.85 : 0.0,
+    opacity: spec.isZombie ? 0.86 : 0,
     depthWrite: false,
   });
-  const faceBloodOverlay = new THREE.Mesh(SHARED_PLANE, bloodOverlayMat);
-  faceBloodOverlay.scale.set(r * 0.75, h * 0.158, 1);
-  faceBloodOverlay.position.set(0, h * 0.085, -r * 0.405);
-  faceBloodOverlay.rotation.y = Math.PI;
-  headGroup.add(faceBloodOverlay);
+  const bloodPlane = new THREE.Mesh(SHARED_PLANE, bloodMat);
+  bloodPlane.scale.set(headR * 0.88, headR * 0.96, 1);
+  bloodPlane.position.set(0, h * 0.088, -headR * 0.575);
+  bloodPlane.rotation.y = Math.PI;
+  headGroup.add(bloodPlane);
 
-  // Helmet / Hair cap
-  const helmet = new THREE.Mesh(SHARED_BOX, spec.isZombie ? darkMat : spec.isAlly ? accentMat : armorMat);
-  helmet.scale.set(r * 0.86, h * 0.075, r * 0.86);
-  helmet.position.set(0, h * 0.165, 0.01);
-  headGroup.add(helmet);
+  // Hair cap / Tactical helmet
+  const isOperator = spec.id === 'aura' || spec.id === 'blitz' || spec.id === 'iron' || spec.id === 'shade';
+  const hairCap = new THREE.Mesh(SHARED_HEAD, (spec.isZombie || isOperator || spec.isCivilian) ? hairMat : spec.isAlly ? accentMat : armorMat);
+  hairCap.scale.set(headR * 1.14, headR * 0.68, headR * 1.18);
+  hairCap.position.set(0, h * 0.145, 0.015);
+  headGroup.add(hairCap);
+  if (spec.gender === 'f' && !spec.isZombie) {
+    const ponytail = new THREE.Mesh(SHARED_LIMB, hairMat);
+    ponytail.scale.set(headR * 0.24, headR * 0.42, headR * 0.24);
+    ponytail.position.set(0, h * 0.07, headR * 0.62);
+    ponytail.rotation.x = 0.42;
+    headGroup.add(ponytail);
+  }
 
   bodyPivot.add(headGroup);
 
-  // Arms with shoulder pivots
-  const armLPivot = new THREE.Group();
-  armLPivot.position.set(-r * 0.88, h * 0.73, 0);
-  const upperL = new THREE.Mesh(SHARED_CYL, armorMat);
-  upperL.scale.set(r * 0.34, h * 0.24, r * 0.34);
-  upperL.position.y = -h * 0.12;
-  const handL = new THREE.Mesh(SHARED_BOX, skinMat);
-  handL.scale.set(r * 0.26, h * 0.11, r * 0.26);
-  handL.position.y = -h * 0.29;
-  armLPivot.add(upperL, handL);
-  bodyPivot.add(armLPivot);
+  // ===== ARTICULATED ARMS (Shoulder + Upper Arm + Elbow + Forearm + Hand/Fingers) =====
+  const makeArm = (side: -1 | 1): THREE.Group => {
+    const p = new THREE.Group();
+    p.position.set(side * r * 0.85, h * 0.73, 0);
+    const upper = new THREE.Mesh(SHARED_LIMB, armorMat);
+    upper.scale.set(r * 0.3, h * 0.16, r * 0.3);
+    upper.position.y = -h * 0.1;
+    const forearm = new THREE.Mesh(SHARED_LIMB, spec.isZombie ? skinMat : armorMat);
+    forearm.scale.set(r * 0.25, h * 0.15, r * 0.25);
+    forearm.position.y = -h * 0.24;
+    // Sculpted palm + thumb block
+    const hand = new THREE.Mesh(SHARED_SPHERE, skinMat);
+    hand.scale.set(r * 0.26, r * 0.32, r * 0.18);
+    hand.position.set(0, -h * 0.35, -0.02);
+    p.add(upper, forearm, hand);
+    return p;
+  };
+  const armLPivot = makeArm(-1);
+  const armRPivot = makeArm(1);
+  bodyPivot.add(armLPivot, armRPivot);
 
-  const armRPivot = new THREE.Group();
-  armRPivot.position.set(r * 0.88, h * 0.73, 0);
-  const upperR = new THREE.Mesh(SHARED_CYL, armorMat);
-  upperR.scale.set(r * 0.34, h * 0.24, r * 0.34);
-  upperR.position.y = -h * 0.12;
-  const handR = new THREE.Mesh(SHARED_BOX, skinMat);
-  handR.scale.set(r * 0.26, h * 0.11, r * 0.26);
-  handR.position.y = -h * 0.29;
-  armRPivot.add(upperR, handR);
-  bodyPivot.add(armRPivot);
-
-  // Weapon mesh for humans / allies / boss
+  // Weapon mesh aligned along forearm axis so arm pitch 1.54 aims horizontally forward (-Z)!
   const muzzleMat = new THREE.MeshBasicMaterial({ color: 0xffedd5, transparent: true, opacity: 0.95 });
   const muzzleFlash = new THREE.Mesh(SHARED_BOX, muzzleMat);
   if (spec.hasWeapon) {
     const gun = new THREE.Mesh(SHARED_BOX, darkMat);
-    // Align rifle barrel along arm axis (-Y hanging) so armRPivot.rotation.x = ~1.45 aims straight forward (-Z)
-    gun.scale.set(0.1, spec.isBoss ? 0.96 : 0.76, 0.14);
-    gun.position.set(0, -h * 0.28 - 0.16, -0.06);
+    gun.scale.set(0.095, spec.isBoss ? 0.94 : 0.76, 0.14);
+    gun.position.set(0, -h * 0.31 - 0.15, -0.05);
     armRPivot.add(gun);
 
     muzzleFlash.scale.set(0.2, 0.24, 0.2);
-    muzzleFlash.position.set(0, -h * 0.28 - 0.56, -0.06);
+    muzzleFlash.position.set(0, -h * 0.31 - 0.56, -0.05);
     muzzleFlash.visible = false;
     armRPivot.add(muzzleFlash);
   } else {
     muzzleFlash.visible = false;
   }
 
-  // Diegetic HP bar
-  const barBgMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.76 });
-  const barFillMat = new THREE.MeshBasicMaterial({ color: spec.isAlly ? 0x38bdf8 : 0xef4444 });
+  // Diegetic HP Bar
+  const barBgMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.78 });
+  const barFillMat = new THREE.MeshBasicMaterial({ color: spec.isCivilian ? 0x4ade80 : spec.isAlly ? 0x38bdf8 : 0xef4444 });
   const hpBarBg = new THREE.Mesh(SHARED_PLANE, barBgMat);
-  hpBarBg.scale.set(0.92, 0.11, 1);
-  hpBarBg.position.set(0, h + 0.32, 0);
+  hpBarBg.scale.set(0.94, 0.11, 1);
+  hpBarBg.position.set(0, h + 0.34, 0);
   hpBarBg.visible = false;
   root.add(hpBarBg);
 
   const hpBarFill = new THREE.Mesh(SHARED_PLANE, barFillMat);
-  hpBarFill.scale.set(0.86, 0.068, 1);
-  hpBarFill.position.set(0, h + 0.32, 0.01);
+  hpBarFill.scale.set(0.88, 0.068, 1);
+  hpBarFill.position.set(0, h + 0.34, 0.01);
   hpBarFill.visible = false;
   root.add(hpBarFill);
 
+  const blinkSeed = spec.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0) * 0.37;
+
   const setExpression = (expr: 'neutral' | 'angry' | 'hurt' | 'dead', bloodLevel: number): void => {
-    bloodOverlayMat.opacity = spec.isZombie ? Math.min(1, 0.65 + bloodLevel * 0.35) : Math.min(0.92, bloodLevel);
+    bloodMat.opacity = spec.isZombie ? Math.min(1, 0.65 + bloodLevel * 0.35) : Math.min(0.9, bloodLevel);
     if (expr === 'hurt') {
       headGroup.rotation.x = 0.22;
+      mouthBar.scale.y = headR * 0.22;
+      brows[0].rotation.z = 0.2;
+      brows[1].rotation.z = -0.2;
     } else if (expr === 'angry') {
-      headGroup.rotation.x = -0.08;
+      headGroup.rotation.x = -0.06;
+      mouthBar.scale.y = spec.isZombie ? headR * 0.2 : headR * 0.11;
+      brows[0].rotation.z = 0.28;
+      brows[1].rotation.z = -0.28;
     } else if (expr === 'dead') {
       headGroup.rotation.x = 0.35;
+      mouthBar.scale.y = headR * 0.18;
+      upperLids.forEach((l) => { l.rotation.x = 0.45; });
     } else {
       headGroup.rotation.x = 0;
+      mouthBar.scale.y = headR * 0.08;
+      brows[0].rotation.z = spec.isZombie ? 0.25 : 0.06;
+      brows[1].rotation.z = spec.isZombie ? -0.25 : -0.06;
     }
   };
 
@@ -412,40 +456,49 @@ export function createCharacterRig(
     emote: EmoteId,
     timeSec: number,
   ): void => {
-    const stride = Math.sin(walkPhase) * 0.55 * Math.min(1, speedFactor);
+    // Natural eye blinking cycle + idle breathing
+    const blinkCycle = (timeSec + blinkSeed) % 3.6;
+    const blinking = blinkCycle > 3.44;
+    for (const lid of upperLids) {
+      lid.rotation.x = blinking ? 0.42 : isZombie ? -0.32 : -0.58;
+    }
+
+    const breath = Math.sin(timeSec * 2.2 + blinkSeed) * 0.015;
+    const stride = Math.sin(walkPhase) * 0.56 * Math.min(1, speedFactor);
     legLPivot.rotation.x = stride;
     legRPivot.rotation.x = -stride;
 
     if (emote === 'salute') {
-      armRPivot.rotation.set(-2.35, 0, -0.35);
-      armLPivot.rotation.set(0, 0, 0.12);
+      armRPivot.rotation.set(2.35, 0, -0.35);
+      armLPivot.rotation.set(0, 0, 0.14);
       bodyPivot.rotation.x = 0;
+      bodyPivot.position.y = breath;
       return;
     }
     if (emote === 'victory') {
       const wave = Math.sin(timeSec * 8) * 0.22;
-      armRPivot.rotation.set(-2.85 + wave, 0, -0.2);
-      armLPivot.rotation.set(-2.85 - wave, 0, 0.2);
-      bodyPivot.position.y = Math.abs(Math.sin(timeSec * 6)) * 0.08;
+      armRPivot.rotation.set(2.85 + wave, 0, -0.24);
+      armLPivot.rotation.set(2.85 - wave, 0, 0.24);
+      bodyPivot.position.y = Math.abs(Math.sin(timeSec * 6)) * 0.09;
       return;
     }
     if (emote === 'wave') {
-      armRPivot.rotation.set(-2.5, 0, -0.55 + Math.sin(timeSec * 10) * 0.45);
+      armRPivot.rotation.set(2.5, 0, -0.55 + Math.sin(timeSec * 10) * 0.45);
       armLPivot.rotation.set(0.15, 0, 0.15);
       bodyPivot.rotation.x = 0;
+      bodyPivot.position.y = breath;
       return;
     }
 
-    bodyPivot.position.y = 0;
+    bodyPivot.position.y = breath;
     if (isZombie) {
-      // Hunched outstretched zombie arms + claw lunge!
       bodyPivot.rotation.x = -0.18 + Math.sin(walkPhase) * 0.05;
       const swing = attackSwing > 0 ? Math.sin(attackSwing * Math.PI) * 1.15 : 0;
       armLPivot.rotation.set(1.42 - swing + Math.sin(walkPhase * 1.1) * 0.14, 0, 0.12);
       armRPivot.rotation.set(1.42 - swing - Math.sin(walkPhase * 1.1) * 0.14, 0, -0.12);
     } else {
       bodyPivot.rotation.x = 0;
-      armLPivot.rotation.set(-stride * 0.65, 0, 0.1);
+      armLPivot.rotation.set(-stride * 0.65, 0, 0.12);
       armRPivot.rotation.set(spec.hasWeapon ? 1.54 : stride * 0.65, 0, -0.06);
     }
   };
@@ -454,10 +507,14 @@ export function createCharacterRig(
     armorMat.dispose();
     pantsMat.dispose();
     skinMat.dispose();
+    lidMat.dispose();
     accentMat.dispose();
+    hairMat.dispose();
     darkMat.dispose();
-    faceMat.dispose();
-    bloodOverlayMat.dispose();
+    lipMat.dispose();
+    teethMat.dispose();
+    irisMat.dispose();
+    bloodMat.dispose();
     muzzleMat.dispose();
     contactMat.dispose();
     barBgMat.dispose();
@@ -479,7 +536,6 @@ export function createCharacterRig(
     hpBarBg,
     hpBarFill,
     contactShadow,
-    faceBloodOverlay,
     setExpression,
     animate,
     dispose,

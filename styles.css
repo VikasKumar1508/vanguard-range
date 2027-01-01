@@ -810,6 +810,85 @@ h2 {
   border-color: #38bdf8;
 }
 
+.touch-btn.is-prone {
+  right: calc(198px * var(--touch-scale));
+  bottom: calc(112px * var(--touch-scale));
+}
+
+.touch-btn.is-scope {
+  right: calc(12px * var(--touch-scale));
+  bottom: calc(162px * var(--touch-scale));
+  border-color: #facc15;
+  color: #fef08a;
+}
+
+.util-btn.is-gloo { border-color: #38bdf8; color: #bae6fd; }
+.util-btn.is-grn { border-color: #fb923c; color: #fed7aa; }
+
+#touch-controls { opacity: var(--hud-opacity, 0.92); }
+
+.lobby-panel { width: min(560px, 100%); }
+
+.lobby-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.lobby-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.lobby-field select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #1e293b;
+  color: var(--text-main);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.xp-chip {
+  min-height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--accent);
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #fef08a;
+}
+
+#zone-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 110px 44px rgba(14, 165, 233, 0.85);
+}
+
+#zone-label.is-danger { color: #f87171; }
+
+#scope-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at center, transparent 34%, rgba(2, 6, 23, 0.94) 37%),
+    linear-gradient(to right, transparent calc(50% - 1px), rgba(248, 250, 252, 0.65) 50%, transparent calc(50% + 1px)),
+    linear-gradient(to bottom, transparent calc(50% - 1px), rgba(248, 250, 252, 0.65) 50%, transparent calc(50% + 1px));
+}
+
 /* Result & Settings */
 .result-title.is-win { color: #4ade80; }
 .result-title.is-loss { color: #f87171; }

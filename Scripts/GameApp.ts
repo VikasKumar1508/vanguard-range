@@ -7,15 +7,7 @@ import { detectDeviceCapabilities } from './Core/CapabilityDetector';
 import { FixedLoop } from './Core/FixedLoop';
 import { GameStateMachine } from './Core/GameStateMachine';
 import { logger } from './Core/Logger';
-import type {
-  ArenaConfig,
-  EnemiesConfig,
-  GraphicsPresetsConfig,
-  ShotEvent,
-  SimEvent,
-  UserSettings,
-  WeaponsConfig,
-} from './Core/types';
+import type { ArenaConfig, EnemiesConfig, GraphicsPresetsConfig, ShotEvent, SimEvent, UserSettings, WeaponsConfig } from './Core/types';
 import { InputSystem } from './Input/InputSystem';
 import { SceneRenderer } from './Rendering/SceneRenderer';
 import { GameSimulation } from './Simulation/GameSimulation';
@@ -46,38 +38,25 @@ export class GameApp {
 
   constructor(viewport: HTMLElement) {
     this.viewport = viewport;
-
     const caps = detectDeviceCapabilities();
     if (!caps.webglSupported) throw new Error('WebGL is not supported on this device/browser.');
 
     this.save = new SaveManager(undefined, caps.recommendedPreset);
     const settings = this.save.getSettings();
     const preset = presetsConfig.presets[settings.graphicsPreset] ?? presetsConfig.presets.medium;
-
-    this.audio.configure(
-      settings.masterVolume,
-      settings.sfxVolume,
-      settings.muted,
-      settings.musicVolume,
-      settings.ambienceVolume,
-    );
+    this.audio.configure(settings.masterVolume, settings.sfxVolume, settings.muted, settings.musicVolume, settings.ambienceVolume);
 
     this.fsm.transition('LOADING');
     this.sim = new GameSimulation(arenaConfig, weaponsConfig, enemiesConfig, 20270101, {
       squadMode: settings.squadMode,
       characterId: settings.selectedCharacter,
+      gameMode: settings.gameMode,
+      difficulty: settings.difficulty,
     });
-    this.renderer = new SceneRenderer(
-      viewport,
-      arenaConfig,
-      weaponsConfig,
-      enemiesConfig,
-      preset,
-      settings.atmosphere,
-    );
+    this.renderer = new SceneRenderer(viewport, arenaConfig, weaponsConfig, enemiesConfig, preset, settings.atmosphere, settings.selectedMap);
     this.renderer.setBloodEffects(settings.bloodEffects);
 
-    const getEl = <T extends HTMLElement>(id: string): T => {
+    const g = <T extends HTMLElement>(id: string): T => {
       const el = document.getElementById(id);
       if (!el) throw new Error(`Missing DOM element #${id}`);
       return el as T;
@@ -85,20 +64,12 @@ export class GameApp {
 
     this.input = new InputSystem(
       {
-        joystickZone: getEl('joystick-zone'),
-        joystickKnob: getEl('joystick-knob'),
-        lookZone: getEl('look-zone'),
-        fireBtn: getEl('btn-fire'),
-        adsBtn: getEl('btn-ads'),
-        reloadBtn: getEl('btn-reload'),
-        jumpBtn: getEl('btn-jump'),
-        crouchBtn: getEl('btn-crouch'),
-        swapBtn: getEl('btn-swap'),
-        skillBtn: getEl('btn-skill'),
-        flipBtn: getEl('btn-flip'),
-        emoteBtn: getEl('btn-emote'),
-        medBtn: getEl('btn-med'),
-        vehicleBtn: getEl('btn-vehicle'),
+        joystickZone: g('joystick-zone'), joystickKnob: g('joystick-knob'), lookZone: g('look-zone'),
+        fireBtn: g('btn-fire'), adsBtn: g('btn-ads'), reloadBtn: g('btn-reload'),
+        jumpBtn: g('btn-jump'), crouchBtn: g('btn-crouch'), proneBtn: g('btn-prone'),
+        swapBtn: g('btn-swap'), skillBtn: g('btn-skill'), flipBtn: g('btn-flip'),
+        emoteBtn: g('btn-emote'), medBtn: g('btn-med'), vehicleBtn: g('btn-vehicle'),
+        glooBtn: g('btn-gloo'), grenadeBtn: g('btn-grenade'), scopeBtn: g('btn-scope'),
         canvas: this.renderer.renderer.domElement,
       },
       settings,
@@ -121,50 +92,24 @@ export class GameApp {
     this.renderer.renderFrame(this.sim, 1 / 60, 16.6);
     this.startLoop();
 
-    (window as unknown as Record<string, unknown>).__VANGUARD_DEBUG__ = {
-      getState: () => this.fsm.state,
-      getStats: () => ({ ...this.sim.stats }),
-      getPlayer: () => ({
-        x: this.sim.player.x,
-        y: this.sim.player.y,
-        z: this.sim.player.z,
-        hp: this.sim.player.hp,
-        medkits: this.sim.player.medkits,
-        character: this.sim.player.characterId,
-        ammo: this.sim.player.ammoInMag[this.sim.player.activeWeaponId],
-        allies: this.sim.allies.length,
-      }),
-      getPerf: () => this.renderer.getPerformanceSnapshot(),
-      getErrorCount: () => logger.getErrorCount(),
-    };
-
-    logger.info('GameApp', 'Phase 1 Rail Outbreak initialized', {
-      preset: preset.id,
-      atmosphere: settings.atmosphere,
-      squadMode: settings.squadMode,
-      character: settings.selectedCharacter,
+    logger.info('GameApp', 'Vanguard Range v2.0 initialized', {
+      map: settings.selectedMap, mode: settings.gameMode, diff: settings.difficulty, char: settings.selectedCharacter,
     });
   }
 
   private attachLifecycleListeners(): void {
-    const onResize = (): void => {
-      this.renderer.resize(this.viewport.clientWidth, this.viewport.clientHeight);
-    };
-    const onVisibility = (): void => {
-      if (document.hidden && this.fsm.state === 'PLAYING') this.pauseMatch();
-    };
+    const onResize = (): void => this.renderer.resize(this.viewport.clientWidth, this.viewport.clientHeight);
+    const onVisibility = (): void => { if (document.hidden && this.fsm.state === 'PLAYING') this.pauseMatch(); };
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.code === 'Escape') {
         if (this.fsm.state === 'PLAYING') this.pauseMatch();
         else if (this.fsm.state === 'PAUSED') this.resumeMatch();
       }
     };
-
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('keydown', onKeyDown);
-
     this.cleanups.push(() => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
@@ -176,193 +121,122 @@ export class GameApp {
   private handleSettingsChange(partial: Partial<UserSettings>): void {
     const updated = this.save.updateSettings(partial).settings;
     this.input.setSettings(updated);
-    this.audio.configure(
-      updated.masterVolume,
-      updated.sfxVolume,
-      updated.muted,
-      updated.musicVolume,
-      updated.ambienceVolume,
-    );
+    this.audio.configure(updated.masterVolume, updated.sfxVolume, updated.muted, updated.musicVolume, updated.ambienceVolume);
     this.hud.applySettingsToUI(updated);
     this.renderer.setBloodEffects(updated.bloodEffects);
     if (partial.graphicsPreset) {
       const preset = presetsConfig.presets[updated.graphicsPreset];
       if (preset) this.renderer.applyPreset(preset);
     }
-    if (partial.atmosphere) {
-      this.renderer.applyAtmosphere(updated.atmosphere);
+    if (partial.atmosphere || partial.selectedMap) {
+      this.renderer.applyAtmosphere(updated.atmosphere, updated.selectedMap);
     }
-    if (partial.selectedCharacter !== undefined || partial.squadMode !== undefined) {
-      this.sim.setModeOptions(updated.squadMode, updated.selectedCharacter);
+    if (partial.selectedCharacter !== undefined || partial.squadMode !== undefined || partial.gameMode !== undefined || partial.difficulty !== undefined) {
+      this.sim.setModeOptions(updated.squadMode, updated.selectedCharacter, updated.gameMode, updated.difficulty);
     }
   }
 
-  private triggerHaptic(durationMs: number): void {
-    if (!this.save.getSettings().hapticsEnabled) return;
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(durationMs);
+  private triggerHaptic(ms: number): void {
+    if (this.save.getSettings().hapticsEnabled && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
     }
   }
 
   private syncUiToState(): void {
-    const saveData = this.save.getData();
-    this.hud.setState(
-      this.fsm.state,
-      this.sim.stats,
-      saveData.bestTimeSec,
-      saveData.totalKills,
-      !saveData.onboardingDismissed,
-    );
+    const d = this.save.getData();
+    this.hud.setState(this.fsm.state, this.sim.stats, d.bestTimeSec, d.totalKills, d.totalXp, !d.onboardingDismissed);
   }
 
   startNewMatch(): void {
     this.audio.unlock();
     const s = this.save.getSettings();
     this.renderer.resetEffects();
+    this.renderer.applyAtmosphere(s.atmosphere, s.selectedMap);
     this.sim.reset(Date.now() & 0xfffffff, {
-      squadMode: s.squadMode,
-      characterId: s.selectedCharacter,
+      squadMode: s.squadMode, characterId: s.selectedCharacter, gameMode: s.gameMode, difficulty: s.difficulty,
     });
     this.loop.reset();
     this.input.reset();
     this.input.setActive(true);
     if (this.fsm.state !== 'PLAYING') this.fsm.transition('PLAYING');
     this.syncUiToState();
-    this.hud.showBanner('WAVE 1 — OUTBREAK CONTACT', 2.0);
+    this.hud.showBanner(
+      s.gameMode === 'rescue' ? 'RESCUE THE CIVILIAN!' :
+      s.gameMode === 'training' ? 'TRAINING GROUND — INFINITE AMMO' :
+      s.gameMode === 'clash' ? 'CLASH SQUAD — ROUND 1' :
+      'WAVE 1 — BATTLE ROYALE', 2.2,
+    );
   }
 
   pauseMatch(): void {
     if (this.fsm.state !== 'PLAYING') return;
-    document.exitPointerLock?.();
-    this.input.setActive(false);
-    this.fsm.transition('PAUSED');
-    this.syncUiToState();
+    document.exitPointerLock?.(); this.input.setActive(false); this.fsm.transition('PAUSED'); this.syncUiToState();
   }
 
   resumeMatch(): void {
     if (this.fsm.state !== 'PAUSED') return;
-    this.audio.unlock();
-    this.loop.reset();
-    this.input.setActive(true);
-    this.fsm.transition('PLAYING');
-    this.syncUiToState();
+    this.audio.unlock(); this.loop.reset(); this.input.setActive(true); this.fsm.transition('PLAYING'); this.syncUiToState();
   }
 
   returnToMenu(): void {
-    document.exitPointerLock?.();
-    this.input.setActive(false);
-    this.renderer.resetEffects();
+    document.exitPointerLock?.(); this.input.setActive(false); this.renderer.resetEffects();
     const s = this.save.getSettings();
-    this.sim.reset(20270101, { squadMode: s.squadMode, characterId: s.selectedCharacter });
+    this.sim.reset(20270101, { squadMode: s.squadMode, characterId: s.selectedCharacter, gameMode: s.gameMode, difficulty: s.difficulty });
     if (this.fsm.state !== 'MENU') this.fsm.transition('MENU');
     this.syncUiToState();
   }
 
   private handleSimEvents(events: SimEvent[]): void {
-    for (let i = 0; i < events.length; i++) {
-      const ev = events[i];
+    for (const ev of events) {
       switch (ev.type) {
         case 'SHOT': {
           const shot = ev.payload as ShotEvent;
           this.renderer.spawnShotVfx(shot);
           this.audio.playShot(shot.shooter, shot.weaponId);
           if (shot.shooter === 'player') {
-            if (shot.hitType === 'enemy_head') {
-              this.hud.triggerHitMarker('headshot');
-              this.audio.playHit(true);
-              this.triggerHaptic(18);
-            } else if (shot.hitType === 'enemy_body') {
-              this.hud.triggerHitMarker('normal');
-              this.audio.playHit(false);
-              this.triggerHaptic(10);
-            }
+            if (shot.hitType === 'enemy_head') { this.hud.triggerHitMarker('headshot'); this.audio.playHit(true); this.triggerHaptic(18); }
+            else if (shot.hitType === 'enemy_body') { this.hud.triggerHitMarker('normal'); this.audio.playHit(false); this.triggerHaptic(10); }
           }
           break;
         }
         case 'ENEMY_KILLED': {
           const p = ev.payload as { isZombie?: boolean };
-          this.hud.triggerHitMarker('kill');
-          this.audio.playKill(Boolean(p?.isZombie));
-          this.triggerHaptic(28);
+          this.hud.triggerHitMarker('kill'); this.audio.playKill(Boolean(p?.isZombie)); this.triggerHaptic(28);
           break;
         }
-        case 'PLAYER_DAMAGED':
-          this.audio.playPlayerHurt();
-          this.triggerHaptic(35);
-          break;
-        case 'PLAYER_REVIVED':
-          this.audio.playMedkit();
-          this.hud.showBanner('SELF-REVIVE USED!', 2.0);
-          break;
-        case 'FOOTSTEP': {
-          const f = ev.payload as { sprinting: boolean; onPlatform: boolean };
-          this.audio.playFootstep(f.sprinting, f.onPlatform);
-          break;
+        case 'PLAYER_DAMAGED': this.audio.playPlayerHurt(); this.triggerHaptic(35); break;
+        case 'PLAYER_REVIVED': this.audio.playMedkit(); this.hud.showBanner('SELF-REVIVE USED!', 2.0); break;
+        case 'FOOTSTEP': { const f = ev.payload as { sprinting: boolean; onPlatform: boolean }; this.audio.playFootstep(f.sprinting, f.onPlatform); break; }
+        case 'ZOMBIE_SNARL': this.audio.playZombieSnarl(); break;
+        case 'RELOAD_START': this.audio.playReload(); break;
+        case 'SKILL_START': { const sk = ev.payload as { skillName: string }; this.audio.playSkill(); this.hud.showBanner(`${sk.skillName.toUpperCase()} ACTIVE`, 1.4); break; }
+        case 'FLIP_START': this.audio.playWhoosh(); break;
+        case 'GLOO_PLACED': this.audio.playGlooDeploy(); this.hud.showBanner('GLOO WALL DEPLOYED', 1.0); break;
+        case 'GRENADE_THROW': this.audio.playWhoosh(); break;
+        case 'GRENADE_EXPLODE': {
+          const g = ev.payload as { x: number; y: number; z: number };
+          this.renderer.spawnExplosionVfx(g.x, g.y, g.z);
+          this.audio.playExplosion(); this.triggerHaptic(60); break;
         }
-        case 'ZOMBIE_SNARL':
-          this.audio.playZombieSnarl();
-          break;
-        case 'RELOAD_START':
-          this.audio.playReload();
-          break;
-        case 'SKILL_START': {
-          const sk = ev.payload as { skillName: string };
-          this.audio.playSkill();
-          this.hud.showBanner(`${sk.skillName.toUpperCase()} ACTIVE`, 1.4);
-          break;
-        }
-        case 'FLIP_START':
-          this.audio.playWhoosh();
-          break;
-        case 'EMOTE_START': {
-          const em = ev.payload as { emote: string };
-          this.hud.showBanner(`EMOTE: ${em.emote.toUpperCase()}`, 1.2);
-          break;
-        }
-        case 'MEDKIT_START':
-          this.hud.showBanner('APPLYING MEDKIT…', 1.2);
-          break;
-        case 'MEDKIT_COMPLETE':
-          this.audio.playMedkit();
-          this.hud.showBanner('+55 HP RESTORED', 1.2);
-          break;
-        case 'PICKUP': {
-          const pk = ev.payload as { kind: string };
-          this.audio.playMedkit();
-          this.hud.showBanner(pk.kind === 'medkit' ? '+1 MED / REVIVE KIT' : '+AMMO RESUPPLIED', 1.2);
-          break;
-        }
-        case 'TRAIN_HORN':
-          this.audio.playTrainHorn();
-          this.hud.showBanner('TRAIN APPROACHING RAIL LINE', 1.8);
-          break;
-        case 'VEHICLE_ENTER':
-          this.hud.showBanner('TACTICAL SUV — DRIVE', 1.3);
-          break;
-        case 'WAVE_CLEAR':
-          this.hud.showBanner('WAVE CLEARED — RESUPPLY', 1.6);
-          break;
-        case 'WAVE_START': {
-          const w = ev.payload as { wave: number; label?: string };
-          if (w.wave > 1) this.hud.showBanner(`WAVE ${w.wave} — ${w.label ?? 'INCOMING'}`, 2.0);
-          break;
-        }
+        case 'ZONE_WARNING': this.hud.showBanner('SAFE ZONE SHRINKING!', 2.0); break;
+        case 'RESCUE_FOLLOW': this.audio.playSkill(); this.hud.showBanner('ESCORT TO GREEN HELIPAD!', 2.4); break;
+        case 'EMOTE_START': { const em = ev.payload as { emote: string }; this.hud.showBanner(`EMOTE: ${em.emote.toUpperCase()}`, 1.2); break; }
+        case 'MEDKIT_START': this.hud.showBanner('APPLYING MEDKIT…', 1.2); break;
+        case 'MEDKIT_COMPLETE': this.audio.playMedkit(); this.hud.showBanner('+55 HP RESTORED', 1.2); break;
+        case 'PICKUP': { const pk = ev.payload as { kind: string }; this.audio.playMedkit(); this.hud.showBanner(`+${pk.kind.toUpperCase()}`, 1.2); break; }
+        case 'TRAIN_HORN': this.audio.playTrainHorn(); this.hud.showBanner('TRAIN APPROACHING', 1.6); break;
+        case 'VEHICLE_ENTER': this.hud.showBanner('TACTICAL SUV — DRIVE', 1.3); break;
+        case 'WAVE_CLEAR': this.hud.showBanner('WAVE CLEARED — RESUPPLY', 1.6); break;
+        case 'WAVE_START': { const w = ev.payload as { wave: number; label?: string }; if (w.wave > 1) this.hud.showBanner(`WAVE ${w.wave} — ${w.label ?? 'INCOMING'}`, 2.0); break; }
         case 'VICTORY':
-          document.exitPointerLock?.();
-          this.input.setActive(false);
-          this.save.recordVictory(this.sim.stats.elapsedSec, this.sim.stats.kills);
-          this.fsm.transition('VICTORY');
-          this.syncUiToState();
-          break;
+          document.exitPointerLock?.(); this.input.setActive(false);
+          this.save.recordVictory(this.sim.stats.elapsedSec, this.sim.stats.kills, this.sim.stats.xpEarned);
+          this.fsm.transition('VICTORY'); this.syncUiToState(); break;
         case 'DEFEAT':
-          document.exitPointerLock?.();
-          this.input.setActive(false);
-          this.save.recordDefeatKills(this.sim.stats.kills);
-          this.fsm.transition('DEFEAT');
-          this.syncUiToState();
-          break;
-        default:
-          break;
+          document.exitPointerLock?.(); this.input.setActive(false);
+          this.save.recordDefeatKills(this.sim.stats.kills, this.sim.stats.xpEarned);
+          this.fsm.transition('DEFEAT'); this.syncUiToState(); break;
+        default: break;
       }
     }
   }
@@ -372,7 +246,6 @@ export class GameApp {
     const tick = (now: number): void => {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(tick);
-
       const rawMs = now - this.lastTimestamp;
       this.lastTimestamp = now;
       const rawDt = Math.min(rawMs / 1000, 0.05);
@@ -380,7 +253,6 @@ export class GameApp {
       if (this.fsm.state === 'PLAYING') {
         this.input.setAdsState(this.sim.player.ads);
         const frameInput = this.input.sample();
-
         const assist = this.save.getSettings().autoAimAssistStrength;
         if (assist > 0 && (frameInput.fireHeld || frameInput.adsHeld) && !this.sim.player.inVehicle) {
           const target = this.sim.getAimAssistTargetOffset();
@@ -389,47 +261,23 @@ export class GameApp {
             frameInput.lookDeltaPitch -= target.pitchOffset * assist * rawDt * 3.5;
           }
         }
-
-        const collectedEvents: SimEvent[] = [];
-        let firstStep = true;
+        const collected: SimEvent[] = [];
+        let first = true;
         this.loop.advance(rawDt, (stepDt) => {
-          const stepInput = firstStep
-            ? frameInput
-            : {
-                ...frameInput,
-                lookDeltaYaw: 0,
-                lookDeltaPitch: 0,
-                firePressed: false,
-                reloadPressed: false,
-                jumpPressed: false,
-                switchWeaponPressed: false,
-                skillPressed: false,
-                flipPressed: false,
-                emotePressed: false,
-                medkitPressed: false,
-                vehicleTogglePressed: false,
-              };
-          firstStep = false;
+          const stepInput = first ? frameInput : {
+            ...frameInput, lookDeltaYaw: 0, lookDeltaPitch: 0, firePressed: false, reloadPressed: false, jumpPressed: false,
+            switchWeaponPressed: false, skillPressed: false, flipPressed: false, emotePressed: false, medkitPressed: false,
+            vehicleTogglePressed: false, glooWallPressed: false, grenadePressed: false, scopeCyclePressed: false,
+          };
+          first = false;
           const evs = this.sim.step(stepDt, stepInput);
-          for (let i = 0; i < evs.length; i++) collectedEvents.push(evs[i]);
+          for (let i = 0; i < evs.length; i++) collected.push(evs[i]);
         });
-
-        this.handleSimEvents(collectedEvents);
-        this.audio.updateAmbience(
-          rawDt,
-          this.sim.player.hp / this.sim.player.maxHp,
-          this.sim.player.inVehicle,
-          this.sim.vehicle.speed,
-        );
+        this.handleSimEvents(collected);
+        this.audio.updateAmbience(rawDt, this.sim.player.hp / this.sim.player.maxHp, this.sim.player.inVehicle, this.sim.vehicle.speed);
         this.renderer.renderFrame(this.sim, rawDt, rawMs);
-        this.hud.update(
-          this.sim,
-          rawDt,
-          this.renderer.getPerformanceSnapshot(),
-          this.save.getSettings().bloodEffects,
-        );
+        this.hud.update(this.sim, rawDt, this.renderer.getPerformanceSnapshot(), this.save.getSettings().bloodEffects);
       } else if (this.fsm.state === 'MENU') {
-        // Cinematic orbital showcase of Kestrel Rail District with moving train & circling helicopter
         const t = now * 0.00016;
         this.sim.train.z = Math.sin(now * 0.00028) * 24;
         this.sim.helicopter.angle = now * 0.00025;
@@ -446,15 +294,9 @@ export class GameApp {
 
   dispose(): void {
     this.disposed = true;
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
+    if (this.rafId !== null) { cancelAnimationFrame(this.rafId); this.rafId = null; }
     for (const fn of this.cleanups) fn();
     this.cleanups = [];
-    this.input.dispose();
-    this.hud.dispose();
-    this.renderer.dispose();
-    this.audio.dispose();
+    this.input.dispose(); this.hud.dispose(); this.renderer.dispose(); this.audio.dispose();
   }
 }

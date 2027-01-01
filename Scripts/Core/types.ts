@@ -30,14 +30,20 @@ export interface CoverDef {
   material: string;
 }
 
-export type CharacterId = 'aura' | 'blitz';
+export type CharacterId = 'aura' | 'blitz' | 'iron' | 'shade';
 export type AtmosphereId = 'day' | 'dusk';
+export type MapId = 'mumbai_rail' | 'agra_monument' | 'frost_valley';
+export type GameModeId = 'br' | 'clash' | 'rescue' | 'training';
+export type DifficultyId = 'easy' | 'moderate' | 'hard' | 'tough' | 'extreme';
 export type EmoteId = 'none' | 'salute' | 'victory' | 'wave';
 export type EnemyKind = 'human' | 'zombie' | 'boss';
 
 export interface CharacterDef {
   id: CharacterId;
   displayName: string;
+  gender: 'm' | 'f';
+  build: number;
+  heightScale: number;
   role: string;
   skillName: string;
   skillDesc: string;
@@ -205,7 +211,7 @@ export interface ArenaConfig {
   coverNodes: Vec2[];
 }
 
-export type GraphicsPresetId = 'low' | 'medium' | 'high';
+export type GraphicsPresetId = 'low' | 'medium' | 'high' | 'ultra';
 
 export interface GraphicsPresetDef {
   id: GraphicsPresetId;
@@ -232,6 +238,7 @@ export interface UserSettings {
   adsSensitivityRatio: number;
   invertY: boolean;
   buttonScale: number;
+  hudOpacity: number;
   leftHanded: boolean;
   autoAimAssistStrength: number;
   hapticsEnabled: boolean;
@@ -245,6 +252,9 @@ export interface UserSettings {
   atmosphere: AtmosphereId;
   squadMode: boolean;
   selectedCharacter: CharacterId;
+  selectedMap: MapId;
+  gameMode: GameModeId;
+  difficulty: DifficultyId;
 }
 
 export type GameStateId =
@@ -276,6 +286,7 @@ export interface InputFrame {
   reloadPressed: boolean;
   jumpPressed: boolean;
   crouchHeld: boolean;
+  proneHeld: boolean;
   sprintHeld: boolean;
   switchWeaponPressed: boolean;
   skillPressed: boolean;
@@ -283,6 +294,9 @@ export interface InputFrame {
   emotePressed: boolean;
   medkitPressed: boolean;
   vehicleTogglePressed: boolean;
+  glooWallPressed: boolean;
+  grenadePressed: boolean;
+  scopeCyclePressed: boolean;
 }
 
 export interface PlayerState {
@@ -296,8 +310,10 @@ export interface PlayerState {
   pitch: number;
   grounded: boolean;
   crouching: boolean;
+  prone: boolean;
   sprinting: boolean;
   ads: boolean;
+  scopeZoom: 1 | 2 | 4;
   hp: number;
   maxHp: number;
   armor: number;
@@ -317,7 +333,6 @@ export interface PlayerState {
   walkCyclePhase: number;
   moveMagnitude: number;
   footstepAccum: number;
-  // Phase 1 action & skill fields
   characterId: CharacterId;
   skillActiveTimer: number;
   skillCooldownTimer: number;
@@ -327,10 +342,59 @@ export interface PlayerState {
   emote: EmoteId;
   emoteTimer: number;
   medkits: number;
+  glooWalls: number;
+  grenades: number;
   healChannelTimer: number;
   healChannelDuration: number;
   reviveGraceTimer: number;
   inVehicle: boolean;
+}
+
+export interface GlooWallEntity {
+  id: number;
+  x: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  width: number;
+  height: number;
+  thickness: number;
+  active: boolean;
+}
+
+export interface GrenadeEntity {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  fuseSec: number;
+  active: boolean;
+}
+
+export interface SafeZoneState {
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  targetRadius: number;
+  stage: number;
+  maxStages: number;
+  timerSec: number;
+  shrinking: boolean;
+  damagePerSec: number;
+  outsideWarning: boolean;
+}
+
+export interface RescueCivilianState {
+  active: boolean;
+  x: number;
+  z: number;
+  rescued: boolean;
+  extractX: number;
+  extractZ: number;
 }
 
 export interface EnemyEntity {
@@ -389,7 +453,7 @@ export interface SquadAlly {
 
 export interface PickupEntity {
   id: number;
-  kind: 'medkit' | 'ammo';
+  kind: 'medkit' | 'ammo' | 'gloo' | 'grenade';
   x: number;
   z: number;
   active: boolean;
@@ -427,7 +491,7 @@ export interface ShotEvent {
   weaponId?: string;
   origin: Vec3;
   end: Vec3;
-  hitType: 'none' | 'world' | 'enemy_body' | 'enemy_head' | 'player' | 'ally';
+  hitType: 'none' | 'world' | 'enemy_body' | 'enemy_head' | 'player' | 'ally' | 'gloo';
   targetId: number | null;
   damage: number;
   hitNormal: Vec3 | null;
@@ -447,6 +511,7 @@ export interface MatchStats {
   revivesUsed: number;
   elapsedSec: number;
   enemiesRemaining: number;
+  xpEarned: number;
 }
 
 export interface SimEvent {
@@ -464,6 +529,11 @@ export interface SimEvent {
     | 'EMOTE_START'
     | 'MEDKIT_START'
     | 'MEDKIT_COMPLETE'
+    | 'GLOO_PLACED'
+    | 'GRENADE_THROW'
+    | 'GRENADE_EXPLODE'
+    | 'ZONE_WARNING'
+    | 'RESCUE_FOLLOW'
     | 'PICKUP'
     | 'TRAIN_HORN'
     | 'VEHICLE_ENTER'

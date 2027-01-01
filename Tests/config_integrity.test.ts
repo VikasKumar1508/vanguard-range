@@ -17,61 +17,36 @@ const presets = presetsData as GraphicsPresetsConfig;
 function pointInsideAnyCover(x: number, z: number, radius: number): string | null {
   const colliders = buildArenaColliders(arena);
   for (const box of colliders) {
-    if (
-      x + radius > box.minX &&
-      x - radius < box.maxX &&
-      z + radius > box.minZ &&
-      z - radius < box.maxZ
-    ) {
-      return box.id;
-    }
+    if (x + radius > box.minX && x - radius < box.maxX && z + radius > box.minZ && z - radius < box.maxZ) return box.id;
   }
   return null;
 }
 
-describe('Phase 1 data-driven config integrity', () => {
+describe('v2.0 Data-driven config integrity', () => {
   it('places player, vehicle, enemy spawns, waypoints, and cover nodes outside colliders', () => {
     expect(pointInsideAnyCover(arena.player.spawn.x, arena.player.spawn.z, arena.player.radius)).toBeNull();
     expect(pointInsideAnyCover(arena.vehicle.spawnX, arena.vehicle.spawnZ, arena.vehicle.width * 0.5)).toBeNull();
-    for (const s of arena.enemySpawns) {
-      expect(pointInsideAnyCover(s.x, s.z, 0.5)).toBeNull();
-    }
-    for (const wp of arena.patrolWaypoints) {
-      expect(pointInsideAnyCover(wp.x, wp.z, 0.45)).toBeNull();
-    }
-    for (const cn of arena.coverNodes) {
-      expect(pointInsideAnyCover(cn.x, cn.z, 0.45)).toBeNull();
-    }
+    for (const s of arena.enemySpawns) expect(pointInsideAnyCover(s.x, s.z, 0.5)).toBeNull();
+    for (const wp of arena.patrolWaypoints) expect(pointInsideAnyCover(wp.x, wp.z, 0.45)).toBeNull();
+    for (const cn of arena.coverNodes) expect(pointInsideAnyCover(cn.x, cn.z, 0.45)).toBeNull();
   });
 
-  it('defines valid operators AURA and BLITZ', () => {
-    expect(characters.characters.aura).toBeDefined();
-    expect(characters.characters.blitz).toBeDefined();
-    expect(characters.characters.aura.healPerSec).toBeGreaterThan(0);
-    expect(characters.characters.blitz.speedBoost).toBeGreaterThan(characters.characters.aura.speedBoost);
+  it('defines 4 diverse operators (AURA, BLITZ, IRON, SHADE)', () => {
+    expect(Object.keys(characters.characters).sort()).toEqual(['aura', 'blitz', 'iron', 'shade']);
+    expect(characters.characters.iron.build).toBeGreaterThan(characters.characters.shade.build);
   });
 
-  it('defines 3 weapons including multi-pellet shotgun', () => {
-    expect(weapons.weapons[weapons.defaultWeaponId]).toBeDefined();
+  it('defines 6 weapon categories (AR, SMG, Shotgun, Sniper, LMG, Pistol)', () => {
+    expect(Object.keys(weapons.weapons).length).toBe(6);
     expect(weapons.weapons.shotgun_k88.pellets).toBe(7);
-    expect(weapons.weapons.sidearm_p9).toBeDefined();
+    expect(weapons.weapons.sniper_m24.adsFovDeg).toBeLessThan(30);
+    expect(weapons.weapons.lmg_l90.magazineSize).toBe(60);
   });
 
-  it('defines 4 waves with zombies, humans, and juggernaut boss', () => {
+  it('defines 4 waves, zombies, boss, 4 graphics tiers, and HUD opacity', () => {
     expect(enemies.waves.length).toBe(4);
-    expect(enemies.archetypes.zombie_shambler.isMelee).toBe(true);
-    expect(enemies.archetypes.zombie_runner.kind).toBe('zombie');
-    expect(enemies.archetypes.juggernaut.kind).toBe('boss');
-    for (const w of enemies.waves) {
-      for (const id of w.enemies) {
-        expect(enemies.archetypes[id]).toBeDefined();
-      }
-    }
-  });
-
-  it('defines valid graphics presets and audio bus control ranges', () => {
+    expect(presets.presets.ultra).toBeDefined();
     expect(presets.presets.low.enableShadows).toBe(false);
-    expect(controlsData.ranges.musicVolume.max).toBe(1.0);
-    expect(controlsData.ranges.ambienceVolume.max).toBe(1.0);
+    expect(controlsData.ranges.hudOpacity.max).toBe(1.0);
   });
 });

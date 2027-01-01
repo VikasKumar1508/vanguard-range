@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.0.0] — 2027-01-01 (Ultimate Battle Royale & Sculpted Character Upgrade)
+### Added
+- `SKILL_UTILIZATION_REPORT.md` & `FEASIBILITY_ARCHITECTURE_REPORT.md` auditing all 33 files of `Tech-Unlocked-3D-Horror-Reels-5x3vfk.zip`.
+- Smooth Fresnel rim-lit PBR shader + sculpted ellipsoidal heads, 3D blinking eyes with radial iris textures & corneal specular, nose, ears, animated brows/lips/fangs, and articulated capsule limbs (`Prefabs/CharacterRig.ts`).
+- 4 diverse playable operators (`AURA`, `BLITZ`, `IRON`, `SHADE`) with distinct genders, builds, heights, skin tones, natural hair, and active skills.
+- 6 weapon categories (`VX-14 Carbine`, `MP-7 Viper SMG`, `K-88 Breach Shotgun`, `M24 Sentinel Sniper`, `L-90 Bastion LMG`, `P9 Tactical`) with `1x/2x/4x` scope overlay, physical reload mag/pump/blowback animations, and Prone stance.
+- Tactical deployable **Gloo Wall** (`WALL` / `B`) with real bullet occlusion & durability HP + parabolic **Frag Grenade** (`GRN` / `N`) with bounce, fuse, AoE blast & explosion VFX/SFX.
+- **3 Distinct Playable City Maps** (`Mumbai Rail District`, `Agra Monument Grounds` with dome/minarets/reflecting pool, `Frost Valley Outpost` with alpine peaks & snowfall) + `InstancedMesh` batching for railway sleepers & road dashes.
+- **4 Working Game Modes** (`Battle Royale`, `Clash Squad`, `Rescue Ops` with hostage escort & descending helicopter extraction, `Training Ground`) + **5 Difficulty Levels** (`Easy` → `Extremely Tough`) + XP progression.
+- **4-Stage Shrinking Safe Zone** with 3D translucent boundary wall, radar circle, warning vignette, countdown timer, and escalating out-of-zone damage.
+- `Smooth / Balanced / High / Ultra` graphics presets + `HUD Opacity` slider + Schema v3 SaveManager migration.
+- Updated offline Android APK **`VanguardRange-v2.0.0.apk`** (`versionCode 3`).
+
 ## [1.0.0-phase1] — 2027-01-01 (Phase 1 — Rail Outbreak Edition & Android APK)
 ### Added
 - `MASTER_ENHANCEMENT_PROMPT.md` synthesizing user requirements and reference character/sound design principles.

@@ -456,6 +456,29 @@ export class AudioCuePlayer {
     this.triggerDuck(0.3);
   }
 
+  playExplosion(): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 0.55);
+    g.gain.setValueAtTime(0.42, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.62);
+    this.playNoiseBurst(this.sfxGain, 0.72, 'lowpass', 780, 0.9, 0.38);
+    this.triggerDuck(0.8);
+  }
+
+  playGlooDeploy(): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running' || this.muted) return;
+    this.playNoiseBurst(this.sfxGain, 0.22, 'bandpass', 1100, 2.2, 0.22);
+  }
+
   dispose(): void {
     if (this.musicTimer !== null) {
       window.clearInterval(this.musicTimer);
